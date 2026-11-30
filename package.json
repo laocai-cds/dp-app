@@ -1,6 +1,6 @@
 {
   "name": "dp-gqtthc",
-  "version": "1.1.153",
+  "version": "1.1.154",
   "description": "ĐỒNG BỘ DVC LÀO CAI (gqtthc → Google Sheet)",
   "main": "main.js",
   "scripts": {
