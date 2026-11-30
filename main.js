@@ -134,6 +134,8 @@ function createWindow(){
   view=new WebContentsView({webPreferences:{partition:'persist:gqtthc',contextIsolation:true,backgroundThrottling:false}});
   win.contentView.addChildView(view);layout();win.on('resize',layout);
   view.webContents.on('will-navigate',(e,u)=>{if(!/^https?:/i.test(u))e.preventDefault()});
+  /* vừa đăng nhập xong / trang đổi → kiểm tra lại phiên ngay để tắt khung đỏ (trước đây phải đợi tới 10 phút) */
+  ['did-finish-load','did-navigate-in-page'].forEach(ev=>view.webContents.on(ev,()=>recheckSoon()));
   /* kéo nút ĐP từ website xã thả thẳng vào khung gqtthc cũng được */
   const DROPJS="(()=>{if(window.__dpDrop)return;window.__dpDrop=1;const g=(dt,k)=>{try{return dt.getData(k)||''}catch(e){return''}};const t=dt=>g(dt,'text/uri-list')||g(dt,'URL')||g(dt,'text/plain');const ok=dt=>/apiBookmarklet|^javascript:/i.test(t(dt));addEventListener('dragover',e=>{if(e.dataTransfer&&(e.dataTransfer.types||[]).some(x=>/uri-list|text\\/plain|URL/.test(x))){e.preventDefault();e.stopPropagation()}},true);addEventListener('drop',e=>{const x=t(e.dataTransfer);if(!/apiBookmarklet|^javascript:/i.test(x))return;e.preventDefault();e.stopPropagation();console.log('\\u0001DPADD\\u0001'+x)},true)})();void 0";
   view.webContents.on('dom-ready',()=>{try{view.webContents.executeJavaScript(DROPJS)}catch(_){}});
@@ -389,6 +391,8 @@ async function keepAlive(manual){
     if(Date.now()-lastKeepLog>3600e3||lastKeepStatus!==(r&&r.s)){lastKeepLog=Date.now();lastKeepStatus=r&&r.s;log('Giữ phiên: HTTP '+(r&&r.s)+(r&&r.exp?' · token hết hạn lúc '+new Date(r.exp*1000).toLocaleString('vi-VN'):'')+(r&&r.i1?' · đồng hồ không-hoạt động '+(r.i1>r.i0?'đã reset':'KHÔNG reset')+' (còn '+Math.round((r.i1-Date.now())/60000)+' phút)':''))}
   }catch(_){}
 }
+let _rcT=null;function recheckSoon(){clearTimeout(_rcT);_rcT=setTimeout(()=>{if(sessInfo.bad||!wasIn)keepAlive(true)},3500)}
+setInterval(()=>{if(sessInfo.bad)keepAlive(true)},20e3); /* đang báo đỏ thì cứ 20 giây thử lại */
 ipcMain.handle('keep:get',()=>({on:readKeep().on,info:sessInfo}));
 ipcMain.handle('keep:set',async(e,on)=>{fs.writeFileSync(keepFile(),JSON.stringify({on:!!on}));if(on)keepAlive(true);return true});
 try{session.fromPartition('persist:gqtthc').webRequest.onCompleted({urls:['*://*.dcs.vn/*']},d=>{try{const u=new URL(d.url);if(/token|refresh|logout|signout|oauth|connect\/|sso/i.test(u.pathname)&&d.method!=='OPTIONS'){log('Phiên: '+d.method+' '+u.host+u.pathname.slice(0,60)+' → HTTP '+d.statusCode)}}catch(_){}})}catch(_){}
