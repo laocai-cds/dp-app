@@ -238,23 +238,27 @@ async function openWorker(){
   if(!tok){try{w.destroy()}catch(_){}return null}
   return w;
 }
-/* chạy song song tối đa `conc` xã cùng lúc; ĐP Tỉnh (tthc) nặng nên chạy riêng sau cùng. Trả về {id: kết quả} */
+/* chạy đồng thời TẤT CẢ xã đã tích (như APK, cách nhau 1,5 giây; tham số conc không còn dùng); ĐP Tỉnh (tthc) cũng chạy chung. Trả về {id: kết quả} */
+const hms=()=>{const d=new Date(),q=n=>String(n).padStart(2,'0');return q(d.getHours())+':'+q(d.getMinutes())+':'+q(d.getSeconds())};
+const unitEv=(id,s,m)=>{try{const x=cfg.xa.find(v=>v.id===id);win.webContents.send('parunit',{id,label:x?x.label:id,s,t:hms(),m:String(m||'').slice(0,80)})}catch(_){}};
 async function runPool(ids,month,conc,onProg){
-  const light=ids.filter(i=>i!=='tthc'),heavy=ids.filter(i=>i==='tthc'),out={},total=ids.length;let next=0,done=0;
+  try{win.webContents.send('parunit',{reset:true,list:ids.map(i=>({id:i,label:(cfg.xa.find(v=>v.id===i)||{}).label||i}))})}catch(_){}
+  const light=ids.slice(),heavy=[],out={},total=ids.length;let next=0,done=0;
   const note=l=>{try{onProg&&onProg(done,total,l)}catch(_){}};
-  const n=Math.min(Math.max(2,conc||3),light.length);
+  const n=light.length; /* như bản APK: tất cả xã đã tích chạy cùng lúc, mỗi xã bắt đầu cách nhau 1,5 giây */
   if(n>=2){
     note('đang mở '+n+' luồng chạy…');
     const ws=(await Promise.all(Array.from({length:n},()=>openWorker()))).filter(Boolean);
     if(ws.length<2){ws.forEach(w=>{try{w.destroy()}catch(_){}});log('Song song: không mở được đủ luồng (chưa đăng nhập?) → chạy lần lượt');heavy.unshift(...light);light.length=0}
     else{
       batchStop=false;
-      await Promise.all(ws.map(async w=>{
+      await Promise.all(ws.map(async (w,wi)=>{
+        if(wi)await new Promise(r=>setTimeout(r,wi*1500));
         while(!batchStop&&next<light.length){
           const id=light[next++],x=cfg.xa.find(v=>v.id===id);if(!x){done++;continue}
-          note('đang chạy song song: '+x.label);
+          note('đang chạy song song: '+x.label);unitEv(id,'run');
           let r;try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}
-          out[id]=r;done++;note('xong '+x.label);
+          out[id]=r;done++;note('xong '+x.label);unitEv(id,r&&r.result==='done'?'ok':r&&r.result==='stop'?'stop':'bad',r&&(r.err||r.msg||(r.need&&'chưa có mã')));
         }
       }));
       ws.forEach(w=>{try{w.destroy()}catch(_){}});
@@ -264,9 +268,9 @@ async function runPool(ids,month,conc,onProg){
   for(const id of heavy){
     if(batchStop){out[id]={result:'stop'};continue}
     const x=cfg.xa.find(v=>v.id===id);if(!x){done++;continue}
-    note('đang chạy: '+x.label);
+    note('đang chạy: '+x.label);unitEv(id,'run');
     let r;try{r=await runWaitCore(id,month,null,null,null,true)}catch(err){r={err:String(err&&err.message||err)}}
-    out[id]=r;done++;note('xong '+x.label);
+    out[id]=r;done++;note('xong '+x.label);unitEv(id,r&&r.result==='done'?'ok':r&&r.result==='stop'?'stop':'bad',r&&(r.err||r.msg||(r.need&&'chưa có mã')));
   }
   return out;
 }
