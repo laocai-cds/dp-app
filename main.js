@@ -231,15 +231,26 @@ const readRM=()=>{let o={};try{o=JSON.parse(fs.readFileSync(rmFile(),'utf8'))||{
 ipcMain.handle('rm:get',()=>readRM());
 ipcMain.handle('rm:set',(e,o)=>{const v={mode:o&&o.mode==='par'?'par':'seq',conc:Math.min(15,Math.max(2,parseInt(o&&o.conc)||3))};try{fs.writeFileSync(rmFile(),JSON.stringify(v))}catch(_){}return v});
 /* cửa sổ ẩn dùng chung phiên đăng nhập gqtthc: mỗi cửa sổ có hộp tiến độ riêng nên chạy song song không đè lên nhau */
+/* 1.1.155: cửa sổ ẩn chỉ cần đúng địa chỉ gqtthc.dcs.vn để dùng phiên đăng nhập và gọi API, nên nạp một tệp tĩnh nhỏ thay vì cả trang web (nạp nhanh hơn nhiều).
+   Nếu bản nhẹ không chạy được (không thấy tiến độ), tự chuyển cửa sổ đó sang trang đầy đủ, chạy lại đơn vị đó và ghi nhớ để lần sau dùng trang đầy đủ. */
+const lightFile=()=>path.join(app.getPath('userData'),'luong-nhe.json');
+const lightOn=()=>{try{return JSON.parse(fs.readFileSync(lightFile(),'utf8')).off!==true}catch(_){return true}};
+const lightOff=()=>{try{fs.writeFileSync(lightFile(),JSON.stringify({off:true}))}catch(_){}};
+const loadWait=(w,u,pause)=>new Promise(r=>{w.webContents.once('did-finish-load',r);w.webContents.loadURL(u);setTimeout(r,20000)}).then(()=>new Promise(r=>setTimeout(r,pause)));
+const hasTok=async w=>{for(let i=0;i<10;i++){try{if(await w.webContents.executeJavaScript("!!localStorage.getItem('token')"))return true}catch(_){}await new Promise(r=>setTimeout(r,400))}return false};
 async function openWorker(){
   const w=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{partition:'persist:gqtthc',contextIsolation:true,backgroundThrottling:false}});
   w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   w.webContents.on('will-navigate',(e,u)=>{if(!/^https?:/i.test(u))e.preventDefault()});
-  try{await new Promise(r=>{w.webContents.once('did-finish-load',r);w.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,1200))}catch(_){}
-  let tok=false;for(let i=0;i<10&&!tok;i++){try{tok=await w.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}if(!tok)await new Promise(r=>setTimeout(r,400))}
+  let tok=false;w._light=false;
+  try{
+    if(lightOn()){try{await loadWait(w,new URL('/favicon.ico',cfg.home).href,300);tok=await hasTok(w);w._light=tok}catch(_){}}
+    if(!tok){await loadWait(w,cfg.home,1200);tok=await hasTok(w);w._light=false}
+  }catch(_){}
   if(!tok){try{w.destroy()}catch(_){}return null}
   return w;
 }
+async function workerFull(w){try{await loadWait(w,cfg.home,1500)}catch(_){}w._light=false}
 /* chạy đồng thời TẤT CẢ xã đã tích (như APK, cách nhau 1,5 giây; tham số conc không còn dùng); ĐP Tỉnh (tthc) cũng chạy chung. Trả về {id: kết quả} */
 const hms=()=>{const d=new Date(),q=n=>String(n).padStart(2,'0');return q(d.getHours())+':'+q(d.getMinutes())+':'+q(d.getSeconds())};
 const unitEv=(id,s,m)=>{try{const x=cfg.xa.find(v=>v.id===id);win.webContents.send('parunit',{id,label:x?x.label:id,s,t:hms(),m:String(m||'').slice(0,80)})}catch(_){}};
@@ -261,6 +272,7 @@ async function runPool(ids,month,conc,onProg){
         const id=light[next++],x=cfg.xa.find(v=>v.id===id);if(!x){done++;continue}
         note('đang chạy song song: '+x.label);unitEv(id,'run');
         let r;try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}
+        if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))){lightOff();log('Luồng nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}}
         out[id]=r;done++;note('xong '+x.label);unitEv(id,r&&r.result==='done'?'ok':r&&r.result==='stop'?'stop':'bad',r&&(r.err||r.msg||(r.need&&'chưa có mã')));
       }
     }));
