@@ -238,9 +238,9 @@ async function openWorker(){
   if(!tok){try{w.destroy()}catch(_){}return null}
   return w;
 }
-/* chạy đồng thời TẤT CẢ xã đã tích (như APK, cách nhau 1,5 giây; tham số conc không còn dùng); ĐP Tỉnh (tthc) nặng nên chạy riêng sau cùng. Trả về {id: kết quả} */
+/* chạy đồng thời TẤT CẢ xã đã tích (như APK, cách nhau 1,5 giây; tham số conc không còn dùng); ĐP Tỉnh (tthc) cũng chạy chung. Trả về {id: kết quả} */
 async function runPool(ids,month,conc,onProg){
-  const light=ids.filter(i=>i!=='tthc'),heavy=ids.filter(i=>i==='tthc'),out={},total=ids.length;let next=0,done=0;
+  const light=ids.slice(),heavy=[],out={},total=ids.length;let next=0,done=0;
   const note=l=>{try{onProg&&onProg(done,total,l)}catch(_){}};
   const n=light.length; /* như bản APK: tất cả xã đã tích chạy cùng lúc, mỗi xã bắt đầu cách nhau 1,5 giây */
   if(n>=2){
