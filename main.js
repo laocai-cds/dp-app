@@ -1,5 +1,8 @@
 const {app,BrowserWindow,WebContentsView,ipcMain,shell,net,powerSaveBlocker,Notification,Tray,Menu,dialog,safeStorage,session}=require('electron');
 const {spawn}=require('child_process');
+/* net.fetch của Electron ném RangeError (mã trạng thái ngoài 200–599) ngay trong sự kiện 'response' → lỗi không bắt được bằng try/catch và hiện hộp thoại "JavaScript error in the main process".
+   Bọc lại: luôn có thời gian chờ (mặc định 30 giây) để lệnh gọi không treo mãi khi lỗi đó xảy ra; lỗi được ghi vào nhật ký (xem process.on('uncaughtException') bên dưới). */
+function nfetch(u,o){o=o||{};if(o.signal)return net.fetch(u,o);const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);return net.fetch(u,Object.assign({},o,{signal:ac.signal})).finally(()=>clearTimeout(t))}
 const os=require('os');
 const path=require('path'),fs=require('fs');
 let win,view;
@@ -153,7 +156,7 @@ async function chungOk(){
   if(_chOk!==null&&Date.now()-_chAt<300000)return _chOk;
   let ok=false;
   try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);
-    const r=await net.fetch(cfg.chung,{signal:ac.signal,headers:{'User-Agent':'dp-dangphi'}});clearTimeout(to);
+    const r=await nfetch(cfg.chung,{signal:ac.signal,headers:{'User-Agent':'dp-dangphi'}});clearTimeout(to);
     const j=JSON.parse(await r.text());ok=!!(j&&j.ok&&j.name==='DP-CHUNG');_chT=ok&&j.tthc===true}catch(e){ok=false;_chT=false}
   _chOk=ok;_chAt=Date.now();log('DP-CHUNG '+(ok?'kết nối được: dùng mã chung qua DP-CHUNG':'KHÔNG kết nối được: gửi thẳng tới từng xã bằng mã đã lưu'));
   return ok;
@@ -323,11 +326,11 @@ const notify=(title,body)=>{try{if(Notification.isSupported())new Notification({
 /* webhook báo kết quả (tùy chọn): POST JSON {text, content} — dùng được với Slack/Discord/Make/Zalo bot trung gian */
 const hookFile=()=>path.join(app.getPath('userData'),'hook.json');
 const readHook=()=>{try{return JSON.parse(fs.readFileSync(hookFile(),'utf8')).url||''}catch(_){return''}};
-async function hookPost(text){const u=readHook();if(!/^https:\/\//.test(u))return;try{await net.fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,content:text})})}catch(e){log('Webhook lỗi: '+String(e&&e.message||e).slice(0,60))}}
+async function hookPost(text){const u=readHook();if(!/^https:\/\//.test(u))return;try{await nfetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,content:text})})}catch(e){log('Webhook lỗi: '+String(e&&e.message||e).slice(0,60))}}
 ipcMain.handle('hook:get',()=>readHook());
 ipcMain.handle('hook:set',(e,u)=>{u=String(u||'').trim();if(u&&!/^https:\/\//.test(u))return{err:'Địa chỉ webhook phải bắt đầu bằng https://'};fs.writeFileSync(hookFile(),JSON.stringify({url:u}));return{ok:true}});
 /* ===== Kiểm tra hệ thống / bảng tình trạng ===== */
-async function fetchJson(u,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||9000);try{const r=await net.fetch(u,{signal:ac.signal,headers:{'User-Agent':'dp-dangphi'}});return JSON.parse(await r.text())}finally{clearTimeout(t)}}
+async function fetchJson(u,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||9000);try{const r=await nfetch(u,{signal:ac.signal,headers:{'User-Agent':'dp-dangphi'}});return JSON.parse(await r.text())}finally{clearTimeout(t)}}
 const parseVN=s=>{const k=/^(\d+)\/(\d+)\/(\d+)\s+(\d+):(\d+)(?::(\d+))?/.exec(String(s||''));return k?new Date(+k[3],+k[2]-1,+k[1],+k[4],+k[5],+(k[6]||0)).getTime():0};
 const epOf=x=>{const c=readCodes();return x.fn==='dpBookmarklet'?(c[x.id+'_api']||(typeof x.arg==='string'?x.arg:'')):((x.arg&&x.arg.ep)||'')};
 async function healthCore(){
@@ -415,7 +418,7 @@ setTimeout(()=>keepAlive(),60e3);setInterval(()=>keepAlive(),10*60e3);
 setInterval(()=>{if(lastExpSeen&&lastExpSeen*1000-Date.now()<12*60e3&&lastExpSeen*1000-Date.now()>-10*60e3)keepAlive()},3*60e3);
 /* cấu hình từ xa: lấy config.json mới nhất trên GitHub (raw, không bị giới hạn API); áp dụng khi mở lại ứng dụng */
 async function syncRemoteCfg(){try{
-  const r=await net.fetch('https://raw.githubusercontent.com/'+REPO+'/main/config.json?_='+Date.now(),{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)return;
+  const r=await nfetch('https://raw.githubusercontent.com/'+REPO+'/main/config.json?_='+Date.now(),{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)return;
   const n=await r.json();if(!n||!Array.isArray(n.xa)||!n.xa.length)return;
   if(!n.xa.every(x=>x&&x.id&&x.file&&fs.existsSync(path.join(__dirname,x.file))))return;   /* chỉ nhận nếu bản app này có đủ bộ lấy số liệu */
   const cf=path.join(exeDir,'config.json'),c=JSON.parse(fs.readFileSync(cf,'utf8'));
@@ -444,6 +447,9 @@ function applySched(){const s=readSched();
 const say=t=>{try{win.webContents.send('status',t)}catch(e){}tipSet(String(t).replace(/\s+/g,' '))};
 const logFile=()=>path.join(app.getPath('userData'),'lich-chay.log');
 const log=t=>{try{fs.appendFileSync(logFile(),new Date().toLocaleString('vi-VN')+'  '+t+'\n')}catch(e){}};
+/* Không để lỗi bất ngờ ở tiến trình chính làm hiện hộp thoại lỗi / treo ứng dụng: ghi nhật ký rồi chạy tiếp */
+process.on('uncaughtException',e=>{log('Lỗi chưa bắt (đã bỏ qua): '+((e&&e.stack)||e))});
+process.on('unhandledRejection',e=>{log('Promise bị từ chối (đã bỏ qua): '+((e&&e.stack)||e))});
 /* ===== Chỉ lấy báo cáo nặng khi số liệu thay đổi (lượt tự động) =====
    API sổ S02 trả rất nhanh (~1s/xã). Lấy 'dấu vân tay' (số chi bộ, tổng đảng viên, tiền thu trong kỳ + lũy kế);
    xã nào không đổi và lần lấy đầy đủ cách chưa quá FULL_EVERY_MIN phút thì bỏ qua lượt này. */
@@ -556,24 +562,24 @@ let lastWhy='';
 async function checkUpdate(){
   try{let j=null;
     /* 1) latest.json (tệp phát hành, không qua GitHub API nên không bị 403) */
-    try{const rl=await net.fetch('https://github.com/'+REPO+'/releases/latest/download/latest.json',{headers:{'User-Agent':'dp-dangphi'}});
+    try{const rl=await nfetch('https://github.com/'+REPO+'/releases/latest/download/latest.json',{headers:{'User-Agent':'dp-dangphi'}});
       if(rl.ok){const lj=await rl.json();if(lj&&/^\d+\.\d+\.\d+$/.test(String(lj.ver||''))){
         const tag='v'+lj.ver,base='https://github.com/'+REPO+'/releases/download/'+tag+'/',ev=process.versions.electron;
         const names=['DP-DangPhi-win32-x64.zip','app-electron-'+ev+'.asar.bin','dp-config.json'];
-        const ok=await Promise.all(names.map(async n=>{try{return (await net.fetch(base+n,{method:'HEAD',headers:{'User-Agent':'dp-dangphi'}})).ok}catch(_){return false}}));
+        const ok=await Promise.all(names.map(async n=>{try{return (await nfetch(base+n,{method:'HEAD',headers:{'User-Agent':'dp-dangphi'}})).ok}catch(_){return false}}));
         j={tag_name:tag,html_url:'https://github.com/'+REPO+'/releases/tag/'+tag,assets:names.filter((n,i)=>ok[i]).map(n=>({name:n,browser_download_url:base+n}))};lastWhy=''}}}catch(_){}
-    if(!j)try{const r=await net.fetch('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'User-Agent':'dp-dangphi'}});if(r.ok)j=await r.json();else lastWhy='GitHub API trả mã '+r.status}catch(e){lastWhy=String(e&&e.message||e).slice(0,50)}
+    if(!j)try{const r=await nfetch('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'User-Agent':'dp-dangphi'}});if(r.ok)j=await r.json();else lastWhy='GitHub API trả mã '+r.status}catch(e){lastWhy=String(e&&e.message||e).slice(0,50)}
     if(!j){/* API bị giới hạn (403/429) → dùng trang releases/latest (không bị giới hạn) */
       let tag='';
       for(const u of ['https://github.com/'+REPO+'/releases.atom','https://github.com/'+REPO+'/releases/latest']){
-        try{const r2=await net.fetch(u,{headers:{'User-Agent':'dp-dangphi'}});const fin=/\/releases\/tag\/(v[\d.]+)/.exec(r2.url||'');if(fin){tag=fin[1];break}
+        try{const r2=await nfetch(u,{headers:{'User-Agent':'dp-dangphi'}});const fin=/\/releases\/tag\/(v[\d.]+)/.exec(r2.url||'');if(fin){tag=fin[1];break}
           const tx=await r2.text();const all=[...tx.matchAll(/\/releases\/tag\/(v\d+\.\d+\.\d+)/g)].map(z=>z[1]);
           if(all.length){all.sort((p,q)=>{const x=p.slice(1).split('.').map(Number),y=q.slice(1).split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return y[i]-x[i];return 0});tag=all[0];break}
         }catch(e2){lastWhy=String(e2&&e2.message||e2).slice(0,50)}
       }
       const mm=tag?[0,tag]:null;if(!mm){try{win.webContents.send('latestver','')}catch(_){}return 'err'}
       const base='https://github.com/'+REPO+'/releases/download/'+mm[1]+'/',ev=process.versions.electron;
-      const ex=async n=>{try{const h=await net.fetch(base+n,{method:'HEAD',headers:{'User-Agent':'dp-dangphi'}});return h.ok}catch(_){return false}};
+      const ex=async n=>{try{const h=await nfetch(base+n,{method:'HEAD',headers:{'User-Agent':'dp-dangphi'}});return h.ok}catch(_){return false}};
       const names=['DP-DangPhi-win32-x64.zip','app-electron-'+ev+'.asar.bin','dp-config.json'],ok=await Promise.all(names.map(ex));
       j={tag_name:mm[1],html_url:'https://github.com/'+REPO+'/releases/tag/'+mm[1],assets:names.filter((n,i)=>ok[i]).map(n=>({name:n,browser_download_url:base+n}))};lastWhy='';
     }
@@ -596,7 +602,7 @@ ipcMain.handle('upd:get',()=>readUpd());
 ipcMain.handle('upd:set',(e,o)=>{const u={auto:!!o.auto,mins:Math.min(1440,Math.max(5,parseInt(o.mins)||30))};fs.writeFileSync(updFile(),JSON.stringify(u));armUpd();if(u.auto)checkUpdate();return u});
 ipcMain.handle('update:check',async()=>{const r=await checkUpdate();return {r,cur:app.getVersion(),why:lastWhy}});
 async function dl(url,file,label,silent){
-  const r=await net.fetch(url,{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)throw new Error('Không tải được ('+r.status+')');
+  const r=await nfetch(url,{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)throw new Error('Không tải được ('+r.status+')');
   const total=+r.headers.get('content-length')||0;let got=0,last=0;const out=fs.createWriteStream(file);let werr=null;out.on('error',e=>{werr=e});
   const rd=r.body.getReader();for(;;){const {done,value}=await rd.read();if(done)break;out.write(Buffer.from(value));got+=value.length;if(total&&Date.now()-last>800){last=Date.now();try{win.webContents.send('updprog',Math.round(got*100/total))}catch(_){}if(!silent)say(label+': '+Math.round(got*100/total)+'% ('+(got/1048576).toFixed(1)+'/'+(total/1048576).toFixed(1)+' MB)')}}
   await new Promise(z=>out.end(z));if(werr)throw werr;try{win.webContents.send('updprog',100)}catch(_){}return got;
