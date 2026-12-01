@@ -375,13 +375,14 @@ setTimeout(staleCheck,3*60e3);setInterval(staleCheck,60*60e3);
 const keepFile=()=>path.join(app.getPath('userData'),'giu-phien.json');
 const readKeep=()=>{try{return Object.assign({on:true},JSON.parse(fs.readFileSync(keepFile(),'utf8')))}catch(_){return{on:true}}};
 let lastExpSeen=0,lastIdleFailLog=0;let lastTimingTxt='';
+let keepFail=0,lastKeepFailWarn=0,lastIdleWarn=0;
 let wasIn=false,lastReload=0,sessInfo={text:'Phiên gqtthc: chưa kiểm tra',bad:false},lastExpWarn=0,lastKeepLog=0,lastKeepStatus=null;
 const KEEPJS="(async()=>{const tk=localStorage.getItem('token');if(!tk)return{s:0,exp:0};let exp=0;try{exp=JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0}catch(e){}"+
  /* gqtthc có đồng hồ 'không hoạt động' 30 phút (ng2-idle): giả lập thao tác chuột/bàn phím để reset; gọi API đơn thuần không reset được */
  "const ex=()=>Number(localStorage.getItem('ng2Idle.main.expiry'))||0;const i0=ex();"+
  "try{const d=document.documentElement;['mousemove','keydown','mousedown','scroll'].forEach(t=>d.dispatchEvent(t==='keydown'?new KeyboardEvent(t,{key:'Shift',bubbles:true}):t==='scroll'?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:5+Math.floor(Math.random()*50),clientY:5+Math.floor(Math.random()*50)})))}catch(e){}"+
  "await new Promise(r=>setTimeout(r,700));const i1=ex(),exp2=Number(localStorage.getItem('expirationTime'))||0;"+
- "try{const ac=new AbortController();setTimeout(()=>ac.abort(),20000);const r=await fetch('https://gateway-gqtthc.dcs.vn/category/v1/co-quan/get-all-by-current-user-v4',{headers:{Authorization:'Bearer '+tk,Accept:'application/json'},signal:ac.signal});return{s:r.status,exp,i0,i1,rt:exp2}}catch(e){return{s:-1,exp,i0,i1,rt:exp2}}})()";
+ "try{const ac=new AbortController();setTimeout(()=>ac.abort(),20000);const r=await fetch('https://gateway-gqtthc.dcs.vn/category/v1/co-quan/get-all-by-current-user-v4',{headers:{Authorization:'Bearer '+tk,Accept:'application/json'},signal:ac.signal});let b='';if(!r.ok){try{b=(await r.text()).replace(/\\s+/g,' ').slice(0,160)}catch(e){}}return{s:r.status,exp,i0,i1,rt:exp2,b}}catch(e){return{s:-1,exp,i0,i1,rt:exp2}}})()";
 async function keepAlive(manual){
   try{
     if(!manual&&!readKeep().on)return;
@@ -394,7 +395,7 @@ async function keepAlive(manual){
     else if(r.s===401||r.s===403){text='Phiên gqtthc: ĐÃ HẾT HẠN — hãy đăng nhập lại';bad=true;
       if(Date.now()-lastExpWarn>3*3600e3){lastExpWarn=Date.now();notify('gqtthc đã hết phiên đăng nhập','Hãy mở ứng dụng và đăng nhập lại để các lượt tự động lấy được dữ liệu.');hookPost('⚠ gqtthc đã hết phiên đăng nhập');}}
     else{const left=r.exp?r.exp*1000-Date.now():0;
-      text='Phiên gqtthc: '+(r.exp?(left>0?'token còn '+(left>=3600e3?Math.floor(left/3600e3)+' giờ ':'')+Math.round((left%3600e3)/60000)+' phút':'token đã quá hạn'):'không rõ hạn')+' · không hoạt động còn '+(r.i1?Math.max(0,Math.round((r.i1-Date.now())/60000)):'?')+' phút · giữ phiên lúc '+hm+(r.s>=200&&r.s<300?'':' (API '+r.s+')');
+      text='Phiên gqtthc: '+(r.exp?(left>0?'token còn '+(left>=3600e3?Math.floor(left/3600e3)+' giờ ':'')+Math.round((left%3600e3)/60000)+' phút':'token đã quá hạn'):'không rõ hạn')+' · không hoạt động còn '+(r.i1?Math.max(0,Math.round((r.i1-Date.now())/60000)):'?')+' phút · giữ phiên lúc '+hm+(r.s>=500||r.s<0?' (API '+(r.s<0?'không phản hồi':r.s)+')':'');
       if(r.exp&&left>0&&left<30*60e3&&Date.now()-lastExpWarn>3*3600e3){lastExpWarn=Date.now();notify('Phiên gqtthc sắp hết hạn','Còn dưới 30 phút. Hãy đăng nhập lại trong ứng dụng để lượt tự động không bị hụt.')}}
     /* token truy cập chỉ sống 1 giờ: sắp hết (<5 phút) thì tải lại trang gqtthc để trang tự dùng refresh_token (24 giờ) xin token mới — chỉ khi không đang chạy lấy số liệu */
     if(r&&r.exp&&r.exp*1000-Date.now()<5*60e3&&!manual&&!schedBusy&&Date.now()-lastActive>180000&&Date.now()-lastReload>15*60e3){
@@ -404,8 +405,12 @@ async function keepAlive(manual){
     if(r&&r.exp&&r.exp!==lastExpSeen){if(lastExpSeen)log('Giữ phiên: token mới (đã làm mới) · hết hạn lúc '+new Date(r.exp*1000).toLocaleTimeString('vi-VN'));lastExpSeen=r.exp}
     if(r&&r.i0!==undefined&&r.i1<=r.i0&&Date.now()-lastIdleFailLog>20*60e3){lastIdleFailLog=Date.now();log('Giữ phiên: ⚠ đồng hồ không-hoạt động KHÔNG reset được (còn '+Math.round((r.i1-Date.now())/60000)+' phút)')}
     wasIn=!!(r&&r.s!==0);
+    /* Cảnh báo: gọi gqtthc lỗi (mất mạng / máy chủ 5xx) từ 2 lần liên tiếp. HTTP 4xx khác 401/403 (vd 400) là do API nhẹ dùng để ping, không phải lỗi phiên. */
+    if(r&&(r.s<0||r.s>=500)){keepFail++;if(keepFail>=2&&Date.now()-lastKeepFailWarn>2*3600e3){lastKeepFailWarn=Date.now();notify('Giữ phiên gqtthc đang lỗi','Không gọi được gqtthc '+keepFail+' lần liên tiếp. Hãy kiểm tra mạng hoặc mở ứng dụng xem trạng thái.');hookPost('⚠ Giữ phiên gqtthc lỗi '+keepFail+' lần liên tiếp');log('Giữ phiên: ⚠ lỗi '+keepFail+' lần liên tiếp (HTTP '+r.s+')')}}else if(r&&r.s>0)keepFail=0;
+    /* Cảnh báo: đồng hồ không-hoạt động không reset được và chỉ còn dưới 10 phút → sắp bị đăng xuất */
+    if(r&&r.i0!==undefined&&r.i1<=r.i0&&r.i1&&r.i1-Date.now()<10*60e3&&r.i1-Date.now()>0&&Date.now()-lastIdleWarn>3*3600e3){lastIdleWarn=Date.now();notify('Phiên gqtthc sắp bị đăng xuất','Không reset được đồng hồ không-hoạt động, còn dưới 10 phút. Hãy mở ứng dụng thao tác hoặc đăng nhập lại.');hookPost('⚠ Phiên gqtthc sắp bị đăng xuất (không-hoạt động còn <10 phút)')}
     sessInfo={text,bad};try{win.webContents.send('sess',sessInfo)}catch(_){}
-    if(Date.now()-lastKeepLog>3600e3||lastKeepStatus!==(r&&r.s)){lastKeepLog=Date.now();lastKeepStatus=r&&r.s;log('Giữ phiên: HTTP '+(r&&r.s)+(r&&r.exp?' · token hết hạn lúc '+new Date(r.exp*1000).toLocaleString('vi-VN'):'')+(r&&r.i1?' · đồng hồ không-hoạt động '+(r.i1>r.i0?'đã reset':'KHÔNG reset')+' (còn '+Math.round((r.i1-Date.now())/60000)+' phút)':''))}
+    if(Date.now()-lastKeepLog>3600e3||lastKeepStatus!==(r&&r.s)){lastKeepLog=Date.now();lastKeepStatus=r&&r.s;log('Giữ phiên: HTTP '+(r&&r.s)+(r&&r.s>=400&&r.s<500&&r.s!==401&&r.s!==403?' (API ping không hợp lệ'+(r.b?': '+r.b:'')+' — không ảnh hưởng phiên)':'')+(r&&r.exp?' · token hết hạn lúc '+new Date(r.exp*1000).toLocaleString('vi-VN'):'')+(r&&r.i1?' · đồng hồ không-hoạt động '+(r.i1>r.i0?'đã reset':'KHÔNG reset')+' (còn '+Math.round((r.i1-Date.now())/60000)+' phút)':''))}
   }catch(_){}
 }
 let _rcT=null;function recheckSoon(){clearTimeout(_rcT);_rcT=setTimeout(()=>{if(sessInfo.bad||!wasIn)keepAlive(true)},3500)}
@@ -463,6 +468,16 @@ async function s02Fingerprints(ids){
   const js="(async(T)=>{const tk=localStorage.getItem('token');if(!tk)return{};const d=new Date(),yy=d.getFullYear(),mm=String(d.getMonth()+1).padStart(2,'0'),last=new Date(yy,d.getMonth()+1,0).getDate();const ks='01/'+mm+'/'+yy,ke=last+'/'+mm+'/'+yy;const H={Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'};const out={};for(const t of T){try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);const r=await fetch('https://gateway-gqtthc.dcs.vn/report/s02/danh-sach',{method:'POST',headers:H,body:JSON.stringify({page:1,size:500,donViId:t.oid,fromDate:ks,toDate:ke}),signal:ac.signal});clearTimeout(to);if(!r.ok)continue;const j=await r.json();const D=j&&j.data;if(!Array.isArray(D)||!D.length)continue;let dv=0,k=0,l=0;D.forEach(z=>{dv+=+z.tongSoDangVien||0;const c=z.dangPhiDaThuCacChiBo||{};k+=+c.kyBaoCao||0;l+=+c.luyKe||0});out[t.id]=D.length+'|'+dv+'|'+k+'|'+l+'|'+mm+yy}catch(e){}}return out})("+JSON.stringify(targets)+")";
   try{return await view.webContents.executeJavaScript(js)||{}}catch(e){return{}}
 }
+/* Lượt tự động chạy 5–30 phút/lần: không báo mỗi lượt; chỉ báo khi một xã lỗi liên tiếp (lần 2, rồi mỗi 12 lượt) và khi phục hồi */
+const failStreak={};
+function trackAutoFails(res){try{
+  const nm=s=>s.replace(/^\S+\s+/,'').replace(/(:| \().*$/,'').trim();
+  const bad=res.filter(s=>/^[✕⚠]/.test(s)).map(nm),ok=res.filter(s=>s.startsWith('✅')).map(nm),warn=[],rec=[];
+  bad.forEach(n=>{failStreak[n]=(failStreak[n]||0)+1;if(failStreak[n]===2||failStreak[n]%12===0)warn.push(n+' ('+failStreak[n]+' lượt)')});
+  ok.forEach(n=>{if((failStreak[n]||0)>=2)rec.push(n);delete failStreak[n]});
+  if(warn.length){notify('Đồng bộ lỗi liên tiếp',warn.join(', ').slice(0,200));hookPost('⚠ Đồng bộ lỗi liên tiếp: '+warn.join(', '));log('Cảnh báo lỗi liên tiếp: '+warn.join(', '))}
+  if(rec.length){notify('Đồng bộ đã phục hồi',rec.join(', ').slice(0,200));log('Đã phục hồi: '+rec.join(', '))}
+}catch(_){}}
 async function runBatchMain(ids,label,opts){
   ids=[...ids].sort((a,b)=>(a==='tthc')-(b==='tthc')); /* xã chậm/hay lỗi (cấp tỉnh) chạy sau cùng */
   const now=new Date(),month=now.getFullYear()+'-'+(now.getMonth()+1);const res=[];
@@ -502,7 +517,7 @@ async function runBatchMain(ids,label,opts){
   const t=label+' xong: '+res.join(' · ');say(t);log(t);
   { const okN=res.filter(s=>s.startsWith('✅')).length+skippedN,bad=res.filter(s=>!s.startsWith('✅')&&!s.startsWith('⏭'));
     {const dd=new Date(),q=n=>String(n).padStart(2,'0');tipSet(label+' xong '+q(dd.getHours())+':'+q(dd.getMinutes())+' · '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công'+(bad.length?' · '+bad.length+' lỗi':''))}
-    notify('ĐỒNG BỘ DVC LÀO CAI — '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công',bad.length?('Chưa xong: '+bad.join(' · ').slice(0,200)):'Tất cả đơn vị đã đồng bộ.');hookPost(t.slice(0,900)) }
+    if(/^🔁/.test(label))trackAutoFails(res);else notify('ĐỒNG BỘ DVC LÀO CAI — '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công',bad.length?('Chưa xong: '+bad.join(' · ').slice(0,200)):'Tất cả đơn vị đã đồng bộ.');hookPost(t.slice(0,900)) }
   return true;
 }
 
