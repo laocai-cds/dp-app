@@ -1,8 +1,39 @@
 const {app,BrowserWindow,WebContentsView,ipcMain,shell,net,powerSaveBlocker,Notification,Tray,Menu,dialog,safeStorage,session}=require('electron');
 const {spawn}=require('child_process');
-/* net.fetch của Electron ném RangeError (mã trạng thái ngoài 200–599) ngay trong sự kiện 'response' → lỗi không bắt được bằng try/catch và hiện hộp thoại "JavaScript error in the main process".
-   Bọc lại: luôn có thời gian chờ (mặc định 30 giây) để lệnh gọi không treo mãi khi lỗi đó xảy ra; lỗi được ghi vào nhật ký (xem process.on('uncaughtException') bên dưới). */
-function nfetch(u,o){o=o||{};if(o.signal)return net.fetch(u,o);const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);return net.fetch(u,Object.assign({},o,{signal:ac.signal})).finally(()=>clearTimeout(t))}
+/* net.fetch của Electron dựng đối tượng Response trong sự kiện 'response'; gặp mã trạng thái ngoài 200–599 (vd 1xx từ máy chủ/proxy)
+   nó ném RangeError ngay trong sự kiện → không bắt được bằng try/catch, hiện hộp thoại "JavaScript error in the main process".
+   Thay bằng net.request (không dựng Response) và trả về đối tượng tối giản tương thích fetch: ok, status, url, headers.get, text(), json().
+   Luôn có thời gian chờ (mặc định 30 giây); hỗ trợ options.signal, method, headers, body. */
+function nfetch(u,o){o=o||{};
+  return new Promise((resolve,reject)=>{
+    let done=false,finalUrl=u,req;
+    const fail=e=>{if(done)return;done=true;clearTimeout(tm);try{req&&req.abort()}catch(_){}reject(e instanceof Error?e:new Error(String(e)))};
+    const tm=setTimeout(()=>fail(new Error('Hết thời gian chờ (30 giây)')),o.signal?9e5:30000);
+    if(o.signal){if(o.signal.aborted)return fail(new Error('Đã huỷ'));o.signal.addEventListener('abort',()=>fail(new Error('Đã huỷ')),{once:true})}
+    try{
+      req=net.request({method:o.method||'GET',url:u,redirect:'follow'});
+      Object.entries(o.headers||{}).forEach(([k,v])=>{try{req.setHeader(k,v)}catch(_){}});
+      req.on('redirect',(sc,m,url)=>{finalUrl=url});
+      req.on('error',fail);
+      req.on('response',res=>{
+        const chunks=[];
+        res.on('data',c=>chunks.push(c));
+        res.on('error',fail);
+        res.on('aborted',()=>fail(new Error('Kết nối bị ngắt')));
+        res.on('end',()=>{
+          if(done)return;done=true;clearTimeout(tm);
+          const buf=Buffer.concat(chunks),st=res.statusCode,hd=res.headers||{};
+          resolve({status:st,ok:st>=200&&st<300,url:finalUrl,
+            headers:{get:k=>{const v=hd[String(k).toLowerCase()];return Array.isArray(v)?v.join(', '):(v==null?null:v)}},
+            text:async()=>buf.toString('utf8'),json:async()=>JSON.parse(buf.toString('utf8')),arrayBuffer:async()=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)});
+        });
+      });
+      if(o.body!=null)req.write(typeof o.body==='string'||Buffer.isBuffer(o.body)?o.body:String(o.body));
+      req.end();
+    }catch(e){fail(e)}
+  })}
+/* tải tệp lớn (cài đặt) cần đọc theo luồng: vẫn dùng net.fetch */
+function sfetch(u,o){o=o||{};const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);return net.fetch(u,Object.assign({},o,{signal:ac.signal})).finally(()=>clearTimeout(t))}
 const os=require('os');
 const path=require('path'),fs=require('fs');
 let win,view;
@@ -617,7 +648,7 @@ ipcMain.handle('upd:get',()=>readUpd());
 ipcMain.handle('upd:set',(e,o)=>{const u={auto:!!o.auto,mins:Math.min(1440,Math.max(5,parseInt(o.mins)||30))};fs.writeFileSync(updFile(),JSON.stringify(u));armUpd();if(u.auto)checkUpdate();return u});
 ipcMain.handle('update:check',async()=>{const r=await checkUpdate();return {r,cur:app.getVersion(),why:lastWhy}});
 async function dl(url,file,label,silent){
-  const r=await nfetch(url,{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)throw new Error('Không tải được ('+r.status+')');
+  const r=await sfetch(url,{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)throw new Error('Không tải được ('+r.status+')');
   const total=+r.headers.get('content-length')||0;let got=0,last=0;const out=fs.createWriteStream(file);let werr=null;out.on('error',e=>{werr=e});
   const rd=r.body.getReader();for(;;){const {done,value}=await rd.read();if(done)break;out.write(Buffer.from(value));got+=value.length;if(total&&Date.now()-last>800){last=Date.now();try{win.webContents.send('updprog',Math.round(got*100/total))}catch(_){}if(!silent)say(label+': '+Math.round(got*100/total)+'% ('+(got/1048576).toFixed(1)+'/'+(total/1048576).toFixed(1)+' MB)')}}
   await new Promise(z=>out.end(z));if(werr)throw werr;try{win.webContents.send('updprog',100)}catch(_){}return got;
