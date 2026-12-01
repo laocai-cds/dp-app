@@ -1,3 +1,9 @@
+; Tiêu đề cửa sổ cài đặt: hiện "ĐỒNG BỘ DVC LÀO CAI" thay vì tên kỹ thuật "DP-DangPhi Setup" (không đổi thư mục cài, mã ứng dụng hay dữ liệu người dùng).
+!macro customHeader
+  Caption "ĐỒNG BỘ DVC LÀO CAI"
+  BrandingText "ĐỒNG BỘ DVC LÀO CAI"
+!macroend
+
 ; Tắt DP-DangPhi đang chạy (kể cả chạy nền ở khay hệ thống) trước khi cài, để bộ cài ghi đè được bản cũ.
 !macro customInit
   nsExec::Exec 'taskkill /F /T /IM "DP-DangPhi.exe"'
