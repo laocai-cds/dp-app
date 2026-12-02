@@ -17,11 +17,8 @@ try {
   }
   say('Đang lấy danh sách hồ sơ chờ xử lý…');
   var rows = [], ids = [], dist = {}, all = 0, page = 1, total = Infinity, SIZE = 200;
-  var EPS = ['ho-so-xu-ly', 'ho-so-da-xu-ly'], ei = 0;
-  while (ei < EPS.length) {
-  if (ei > 0) { if (all) break; page = 1; total = Infinity; }
   while (all < total && page <= 50) {
-    var r = await fetch('https://gateway-gqtthc.dcs.vn/xulytthc/v1/ho-so/' + EPS[ei], {
+    var r = await fetch('https://gateway-gqtthc.dcs.vn/xulytthc/v1/ho-so/ho-so-xu-ly', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ page: page, size: SIZE, textSearch: '', dvcId: null, linhVucId: null, thuTucId: null, tinhId: null, xaId: null, tiepNhanTuNgay: null, tiepNhanDenNgay: null, thoiHan: null, trangThai: null, hinhThucTiepNhan: null })
@@ -32,17 +29,11 @@ try {
     total = j.total != null ? j.total : (j.totalElements != null ? j.totalElements : d.length);
     d.forEach(function (x) {
       var st = String(x.trangThai == null ? '' : x.trangThai), bw = String(x.trangThaiBuocXuLy == null ? '' : x.trangThaiBuocXuLy);
-      if (ei > 0 && !st && !bw) { /* 'Tra cứu hồ sơ' đặt tên trường khác: gom mọi trường dạng trạng thái/tình trạng */
-        var gk = [];
-        Object.keys(x).forEach(function (k) { var v = x[k]; if (/trang.?thai|tinh.?trang|status|buoc/i.test(k) && v != null && typeof v !== 'object') gk.push(String(v)); });
-        st = gk.join(' / ');
-        if (!st && !window.__hkeys) window.__hkeys = Object.keys(x).join(',');
-      }
       var key = st + (bw ? ' / ' + bw : '');
       dist[key] = (dist[key] || 0) + 1; all++;
       var numeric = /^\d+$/.test(st);
       var fin = /hoàn thành|đã trả|trả kết quả|từ chối|xử lý xong|đã hủy|hủy|kết thúc|rút hồ sơ/i.test(st + ' ' + bw);
-      if (ei > 0 ? (fin || !/đang|chờ/i.test(st + ' ' + bw)) : (numeric ? st !== '4' : fin)) return; /* màn 'Hồ sơ chờ xử lý' trống thì lấy từ 'Tra cứu hồ sơ': chỉ hồ sơ đang xử lý */
+      if (numeric ? st !== '4' : fin) return;
       ids.push(x.mongoId);
       rows.push({
         ma: x.maHoSo, tthc: x.thuTuc, linhVuc: x.linhVuc, coQuan: '',
@@ -53,10 +44,7 @@ try {
     if (!d.length) break;
     page++;
   }
-  ei++;
-  }
-  if (window.__hkeys) all += 0;
-  var distTxt = (window.__hkeys ? 'Các trường: ' + window.__hkeys.slice(0, 300) + '\n' : '') + 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
+  var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
   if (!rows.length && !all) {
     /* Màn 'Hồ sơ chờ xử lý' của tài khoản này trống: học lại cách màn 'Tra cứu hồ sơ' gọi API (chỉ đọc cấu trúc, không gửi dữ liệu đi đâu) */
     var caps = [], oF = window.fetch, oS = XMLHttpRequest.prototype.send, oO = XMLHttpRequest.prototype.open;
