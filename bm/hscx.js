@@ -16,18 +16,24 @@ try {
     if (!pw) { box.remove(); return; }
   }
   say('Đang lấy danh sách hồ sơ chờ xử lý…');
-  var rows = [], ids = [], page = 1, total = Infinity, SIZE = 200;
-  while (rows.length < total && page <= 50) {
+  var rows = [], ids = [], dist = {}, all = 0, page = 1, total = Infinity, SIZE = 200;
+  while (all < total && page <= 50) {
     var r = await fetch('https://gateway-gqtthc.dcs.vn/xulytthc/v1/ho-so/ho-so-xu-ly', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ page: page, size: SIZE, textSearch: '', dvcId: null, linhVucId: null, thuTucId: null, tinhId: null, xaId: null, tiepNhanTuNgay: null, tiepNhanDenNgay: null, thoiHan: null, trangThai: '4', hinhThucTiepNhan: null })
+      body: JSON.stringify({ page: page, size: SIZE, textSearch: '', dvcId: null, linhVucId: null, thuTucId: null, tinhId: null, xaId: null, tiepNhanTuNgay: null, tiepNhanDenNgay: null, thoiHan: null, trangThai: null, hinhThucTiepNhan: null })
     });
     if (r.status === 401 || r.status === 403) throw new Error('Phiên gqtthc đã hết hạn, hãy đăng nhập lại rồi bấm lại.');
     if (!r.ok) throw new Error('API gqtthc trả về HTTP ' + r.status);
     var j = await r.json(), d = j.data || [];
     total = j.total != null ? j.total : (j.totalElements != null ? j.totalElements : d.length);
     d.forEach(function (x) {
+      var st = String(x.trangThai == null ? '' : x.trangThai), bw = String(x.trangThaiBuocXuLy == null ? '' : x.trangThaiBuocXuLy);
+      var key = st + (bw ? ' / ' + bw : '');
+      dist[key] = (dist[key] || 0) + 1; all++;
+      var numeric = /^\d+$/.test(st);
+      var fin = /hoàn thành|đã trả|trả kết quả|từ chối|xử lý xong|đã hủy|hủy|kết thúc|rút hồ sơ/i.test(st + ' ' + bw);
+      if (numeric ? st !== '4' : fin) return;
       ids.push(x.mongoId);
       rows.push({
         ma: x.maHoSo, tthc: x.thuTuc, linhVuc: x.linhVuc, coQuan: '',
@@ -38,6 +44,8 @@ try {
     if (!d.length) break;
     page++;
   }
+  var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
+  if (!rows.length) { say('⚠ Không có hồ sơ nào đang chờ xử lý trong ' + all + ' hồ sơ. ' + distTxt, true); setTimeout(function () { box.remove(); }, 90000); return; }
   var pick = function (j) {
     var d0 = (j && j.data) || {}, f = {};
     try { f = typeof d0.detail === 'string' ? JSON.parse(d0.detail) : (d0.detail || {}); } catch (e0) { f = {}; }
@@ -79,7 +87,7 @@ try {
     if (!(ok && ok.last && ok.last.syncId === syncId)) { ok = null; await new Promise(function (r2) { setTimeout(r2, 1000); }); }
   }
   try { localStorage.setItem('hscx.token', pw); } catch (e) {}
-  say(ok ? '✅ Đã đồng bộ ' + ok.last.rowCount + ' hồ sơ chờ xử lý lúc ' + ok.last.updatedAtText + '.' + (miss ? '\n⚠ ' + miss + ' hồ sơ chưa lấy được đơn vị xã, phường.' : '')
+  say(ok ? '✅ Đã đồng bộ ' + ok.last.rowCount + ' hồ sơ chờ xử lý lúc ' + ok.last.updatedAtText + '.\n' + distTxt + (miss ? '\n⚠ ' + miss + ' hồ sơ chưa lấy được đơn vị xã, phường.' : '')
          : '✅ Đã gửi ' + rows.length + ' hồ sơ. Chưa xác nhận được kết quả, hãy mở lại cửa sổ Hồ sơ chờ xử lý trên trang quản trị để kiểm tra.');
   setTimeout(function () { box.remove(); }, 20000);
 } catch (e) {
