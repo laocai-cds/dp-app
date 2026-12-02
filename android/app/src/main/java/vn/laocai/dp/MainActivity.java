@@ -407,12 +407,6 @@ public class MainActivity extends Activity {
                     if (MainActivity.this.hscx != null) MainActivity.this.run(MainActivity.this.hscx);
                 }
             }), eq());
-            linearLayout3.addView(btn("⚠ Cảnh báo tồn", 0xFFC62828, -1, new View.OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    MainActivity.this.showCanhBaoTon();
-                }
-            }), eq());
         }
         JSONArray optJSONArray = this.cfg.optJSONArray("xa");
         if (optJSONArray != null) {
