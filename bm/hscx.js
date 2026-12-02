@@ -47,21 +47,27 @@ try {
   var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
   if (!rows.length && !all) {
     /* Màn 'Hồ sơ chờ xử lý' của tài khoản này trống: học lại cách màn 'Tra cứu hồ sơ' gọi API (chỉ đọc cấu trúc, không gửi dữ liệu đi đâu) */
-    var perf = performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return /gateway-gqtthc\.dcs\.vn/.test(u) && /ho-so|tra-cuu/.test(u) && !/ho-so-xu-ly/.test(u); });
-    var cap = null, oF = window.fetch, oS = XMLHttpRequest.prototype.send, oO = XMLHttpRequest.prototype.open;
-    var hit = function (m, u, b) { if (!cap && /gateway-gqtthc\.dcs\.vn/.test(u) && /ho-so|tra-cuu/.test(u) && !/ho-so-xu-ly/.test(u) && /^\/?\s*(GET|POST)$/i.test('/' + m)) cap = { m: m, u: u, b: typeof b === 'string' ? b : '' }; };
+    var caps = [], oF = window.fetch, oS = XMLHttpRequest.prototype.send, oO = XMLHttpRequest.prototype.open;
+    var hit = function (m, u, b) { if (/gateway-gqtthc\.dcs\.vn/.test(u) && !/ho-so-xu-ly/.test(u) && /^(GET|POST)$/.test(m)) caps.push({ m: m, u: u, b: typeof b === 'string' ? b : '' }); };
     window.fetch = function (i, o) { try { hit(((o && o.method) || (i && i.method) || 'GET').toUpperCase(), String((i && i.url) || i), o && o.body); } catch (e) {} return oF.apply(this, arguments); };
     XMLHttpRequest.prototype.open = function (m, u) { this.__hm = String(m).toUpperCase(); this.__hu = String(u); return oO.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function (b) { try { hit(this.__hm, this.__hu, b); } catch (e) {} return oS.apply(this, arguments); };
-    say('Màn Hồ sơ chờ xử lý của tài khoản này trống (0 hồ sơ).\n👉 Hãy vào "Tra cứu hồ sơ" rồi bấm nút "Tìm kiếm" hoặc "Làm mới" trong 60 giây để em học cách lấy.\n' + (perf.length ? 'Đã thấy: ' + perf.slice(-3).join(' | ') : ''), true);
-    for (var w = 0; w < 120 && !cap; w++) await new Promise(function (r) { setTimeout(r, 500); });
+    say('Màn Hồ sơ chờ xử lý của tài khoản này trống (0 hồ sơ).\n👉 Hãy mở màn cần dò (vd Tra cứu hồ sơ, Theo dõi phân bổ Đảng phí) rồi bấm "Tìm kiếm" trong 60 giây.', true);
+    var pri = function (c) { return /phan-bo/.test(c.u) ? 3 : /dang-phi/.test(c.u) ? 2 : /ho-so|tra-cuu/.test(c.u) ? 1 : 0; };
+    for (var w = 0; w < 120 && !caps.some(function (c) { return pri(c) > 0; }); w++) await new Promise(function (r) { setTimeout(r, 500); });
+    await new Promise(function (r) { setTimeout(r, 1500); });
     window.fetch = oF; XMLHttpRequest.prototype.send = oS; XMLHttpRequest.prototype.open = oO;
-    if (!cap) { say('⚠ Chưa thấy thao tác nào ở Tra cứu hồ sơ. Địa chỉ đã thấy: ' + (perf.slice(-4).join(' | ') || 'không có'), true); setTimeout(function () { box.remove(); }, 120000); return; }
+    var seen = caps.map(function (c) { return c.m + ' ' + c.u.replace('https://gateway-gqtthc.dcs.vn', '').slice(0, 90); });
+    var cap = caps.slice().sort(function (a, b) { return pri(b) - pri(a); })[0];
+    if (!cap || !pri(cap)) { say('⚠ Chưa thấy thao tác tìm kiếm. Đã thấy: ' + (seen.slice(-6).join(' | ') || 'không có'), true); setTimeout(function () { box.remove(); }, 120000); return; }
     var rr0 = await fetch(cap.u, { method: cap.m, headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' }, body: cap.m === 'GET' ? undefined : cap.b });
-    var jj = await rr0.json().catch(function () { return {}; }), dd = jj.data || jj.content || [];
+    var jj = await rr0.json().catch(function () { return {}; });
+    var dd = jj.data || jj.content || jj.items || (Array.isArray(jj) ? jj : []);
+    if (!Array.isArray(dd)) dd = (dd && (dd.content || dd.items || dd.rows || dd.data)) || [];
     var d1 = dd[0] || {}, dd2 = {};
-    dd.forEach(function (x) { var k = String(x.trangThai) + (x.trangThaiBuocXuLy ? ' / ' + x.trangThaiBuocXuLy : ''); dd2[k] = (dd2[k] || 0) + 1; });
-    say('🔎 ' + cap.m + ' ' + cap.u.replace('https://gateway-gqtthc.dcs.vn', '') + '\nBody: ' + String(cap.b).slice(0, 350) + '\nHTTP ' + rr0.status + ' · ' + dd.length + ' dòng · tổng ' + (jj.total != null ? jj.total : jj.totalElements) + '\nTrường: ' + Object.keys(d1).join(',').slice(0, 450) + '\nTrạng thái: ' + Object.keys(dd2).slice(0, 8).map(function (k) { return k + ' ' + dd2[k]; }).join('; '), false);
+    dd.forEach(function (x) { var k = String(x.trangThai != null ? x.trangThai : (x.hieuLuc != null ? x.hieuLuc : '')) + (x.trangThaiBuocXuLy ? ' / ' + x.trangThaiBuocXuLy : ''); dd2[k] = (dd2[k] || 0) + 1; });
+    var sample = {}; Object.keys(d1).forEach(function (k) { var v = d1[k]; if (typeof v === 'number' || (typeof v === 'string' && v.length < 24 && !/ten|name|nguoi/i.test(k))) sample[k] = v; });
+    say('🔎 ' + cap.m + ' ' + cap.u.replace('https://gateway-gqtthc.dcs.vn', '') + '\nBody: ' + String(cap.b).slice(0, 400) + '\nHTTP ' + rr0.status + ' · ' + dd.length + ' dòng · gốc: ' + Object.keys(jj).join(',').slice(0, 80) + '\nTrường: ' + Object.keys(d1).join(',').slice(0, 500) + '\nMẫu: ' + JSON.stringify(sample).slice(0, 400) + '\nTrạng thái: ' + Object.keys(dd2).slice(0, 8).map(function (k) { return k + ' ' + dd2[k]; }).join('; '), false);
     setTimeout(function () { box.remove(); }, 300000); return;
   }
   if (!rows.length) { say('⚠ Không có hồ sơ nào đang chờ xử lý trong ' + all + ' hồ sơ. ' + distTxt, true); setTimeout(function () { box.remove(); }, 90000); return; }
