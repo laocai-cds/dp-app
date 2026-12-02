@@ -53,13 +53,13 @@ try {
     XMLHttpRequest.prototype.open = function (m, u) { this.__hm = String(m).toUpperCase(); this.__hu = String(u); return oO.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function (b) { try { hit(this.__hm, this.__hu, b); } catch (e) {} return oS.apply(this, arguments); };
     say('Dò API: hãy mở màn cần dò (vd Theo dõi phân bổ Đảng phí) rồi bấm "Tìm kiếm" trong 60 giây.', false);
-    var pri = function (c) { return /phan-bo/.test(c.u) ? 3 : /dang-phi/.test(c.u) ? 2 : /ho-so|tra-cuu/.test(c.u) ? 1 : 0; };
+    var pri = function (c) { return /phan-bo/.test(c.u) ? 4 : /theo-doi|dang-phi/.test(c.u) ? 3 : /\/report\/|search/.test(c.u) && c.m === 'POST' ? 2 : /ho-so|tra-cuu/.test(c.u) ? 1 : 0; };
     for (var w = 0; w < 120 && !caps.some(function (c) { return pri(c) > 0; }); w++) await new Promise(function (r) { setTimeout(r, 500); });
     await new Promise(function (r) { setTimeout(r, 1500); });
     window.fetch = oF; XMLHttpRequest.prototype.send = oS; XMLHttpRequest.prototype.open = oO;
     var seen = caps.map(function (c) { return c.m + ' ' + c.u.replace('https://gateway-gqtthc.dcs.vn', '').slice(0, 90); });
     var cap = caps.slice().sort(function (a, b) { return pri(b) - pri(a); })[0];
-    if (!cap || !pri(cap)) { say('⚠ Chưa thấy thao tác tìm kiếm. Đã thấy: ' + (seen.slice(-6).join(' | ') || 'không có'), true); setTimeout(function () { box.remove(); }, 120000); return; }
+    if (!cap || !pri(cap)) { say('✕ Chưa thấy thao tác tìm kiếm. Đã thấy: ' + (seen.slice(-6).join(' | ') || 'không có'), true); setTimeout(function () { box.remove(); }, 120000); return; }
     var rr0 = await fetch(cap.u, { method: cap.m, headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' }, body: cap.m === 'GET' ? undefined : cap.b });
     var jj = await rr0.json().catch(function () { return {}; });
     var dd = jj.data || jj.content || jj.items || (Array.isArray(jj) ? jj : []);
@@ -67,7 +67,7 @@ try {
     var d1 = dd[0] || {}, dd2 = {};
     dd.forEach(function (x) { var k = String(x.trangThai != null ? x.trangThai : (x.hieuLuc != null ? x.hieuLuc : '')) + (x.trangThaiBuocXuLy ? ' / ' + x.trangThaiBuocXuLy : ''); dd2[k] = (dd2[k] || 0) + 1; });
     var sample = {}; Object.keys(d1).forEach(function (k) { var v = d1[k]; if (typeof v === 'number' || (typeof v === 'string' && v.length < 24 && !/ten|name|nguoi/i.test(k))) sample[k] = v; });
-    say('🔎 ' + cap.m + ' ' + cap.u.replace('https://gateway-gqtthc.dcs.vn', '') + '\nBody: ' + String(cap.b).slice(0, 400) + '\nHTTP ' + rr0.status + ' · ' + dd.length + ' dòng · gốc: ' + Object.keys(jj).join(',').slice(0, 80) + '\nTrường: ' + Object.keys(d1).join(',').slice(0, 500) + '\nMẫu: ' + JSON.stringify(sample).slice(0, 400) + '\nTrạng thái: ' + Object.keys(dd2).slice(0, 8).map(function (k) { return k + ' ' + dd2[k]; }).join('; '), false);
+    say('✅ 🔎 ' + cap.m + ' ' + cap.u.replace('https://gateway-gqtthc.dcs.vn', '') + '\nBody: ' + String(cap.b).slice(0, 400) + '\nHTTP ' + rr0.status + ' · ' + dd.length + ' dòng · gốc: ' + Object.keys(jj).join(',').slice(0, 80) + '\nTrường: ' + Object.keys(d1).join(',').slice(0, 500) + '\nMẫu: ' + JSON.stringify(sample).slice(0, 400) + '\nTrạng thái: ' + Object.keys(dd2).slice(0, 8).map(function (k) { return k + ' ' + dd2[k]; }).join('; '), false);
     setTimeout(function () { box.remove(); }, 300000); return;
   }
   if (!rows.length) { say('⚠ Không có hồ sơ nào đang chờ xử lý trong ' + all + ' hồ sơ. ' + distTxt, true); setTimeout(function () { box.remove(); }, 90000); return; }
