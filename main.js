@@ -587,7 +587,7 @@ function tickSched(){
   /* tự động Đồng bộ 03 thủ tục (tháng hiện tại): cứ mỗi N phút */
   if(s.every03On&&!schedBusy&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery03||0)>=Math.max(30,+s.every03Mins||180)*60000){
     s.lastEvery03=Date.now();writeSched(s);schedBusy=true;
-    runBatchMain(['dong03'],'🔁 Tự động 03').then(()=>{/* sau 03: đổ Hồ sơ chờ xử lý (chỉ khi đã lưu mã hscx) */if(readCodes().hscx)return runBatchMain(['hscx'],'🔁 Tự động hồ sơ chờ xử lý')}).catch(()=>{}).finally(()=>{schedBusy=false});return}
+    runBatchMain(['dong03'],'🔁 Tự động 03').catch(()=>{}).finally(()=>{schedBusy=false});return}
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
     s.lastEvery=Date.now();writeSched(s);schedBusy=true;
