@@ -52,7 +52,7 @@ try {
     window.fetch = function (i, o) { try { hit(((o && o.method) || (i && i.method) || 'GET').toUpperCase(), String((i && i.url) || i), o && o.body); } catch (e) {} return oF.apply(this, arguments); };
     XMLHttpRequest.prototype.open = function (m, u) { this.__hm = String(m).toUpperCase(); this.__hu = String(u); return oO.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function (b) { try { hit(this.__hm, this.__hu, b); } catch (e) {} return oS.apply(this, arguments); };
-    say('Màn Hồ sơ chờ xử lý của tài khoản này trống (0 hồ sơ).\n👉 Hãy mở màn cần dò (vd Tra cứu hồ sơ, Theo dõi phân bổ Đảng phí) rồi bấm "Tìm kiếm" trong 60 giây.', true);
+    say('Dò API: hãy mở màn cần dò (vd Theo dõi phân bổ Đảng phí) rồi bấm "Tìm kiếm" trong 60 giây.', false);
     var pri = function (c) { return /phan-bo/.test(c.u) ? 3 : /dang-phi/.test(c.u) ? 2 : /ho-so|tra-cuu/.test(c.u) ? 1 : 0; };
     for (var w = 0; w < 120 && !caps.some(function (c) { return pri(c) > 0; }); w++) await new Promise(function (r) { setTimeout(r, 500); });
     await new Promise(function (r) { setTimeout(r, 1500); });
