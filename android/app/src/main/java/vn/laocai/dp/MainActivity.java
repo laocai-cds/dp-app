@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     static final String UPD_BASE = "https://github.com/laocai-cds/dp-app/releases/download/android-latest/";
     JSONObject cfg;
     JSONObject dong03;
+    JSONObject hscx;
     Spinner monSp;
     TextView last03Tv;
 
@@ -393,6 +394,17 @@ public class MainActivity extends Activity {
                             }
                         })
                         .setNegativeButton("Hủy", (DialogInterface.OnClickListener) null).show();
+                }
+            }), eq());
+            try {
+                this.hscx = new JSONObject("{\"id\":\"hscx\",\"label\":\"Hồ sơ chờ xử lý\",\"fn\":\"runHscx\",\"file\":\"bm/hscx.js\",\"key\":\"hscx.token\",\"arg\":\"https://script.google.com/macros/s/AKfycbwDSyjO2wZsqcNs40-VR_E5G6czcqmNkjVziKBRXqVay18wlHqaTaJUiK5Wsz2tFaHJ/exec\",\"own\":true}");
+            } catch (Exception unused4) {
+                this.hscx = null;
+            }
+            linearLayout3.addView(btn("📥 Tồn hồ sơ", 0xFF00695C, -1, new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    if (MainActivity.this.hscx != null) MainActivity.this.run(MainActivity.this.hscx);
                 }
             }), eq());
             linearLayout3.addView(btn("⚠ Cảnh báo tồn", 0xFFC62828, -1, new View.OnClickListener() {
@@ -1356,7 +1368,7 @@ public class MainActivity extends Activity {
             if (code.isEmpty() && !all.isEmpty() && !own && (!needApi || viaChung)) code = all;
             if (viaChung) code = all;
             if (code.isEmpty()) {
-                ask(own ? "Nhập mã truy cập Đồng bộ 03 thủ tục (chỉ 1 lần)" : "Nhập mã đồng bộ của " + x.optString("label") + " (chỉ 1 lần)", true, "", v -> {
+                ask(own ? (id.equals("hscx") ? "Nhập mã đồng bộ Hồ sơ chờ xử lý (chỉ 1 lần)" : "Nhập mã truy cập Đồng bộ 03 thủ tục (chỉ 1 lần)") : "Nhập mã đồng bộ của " + x.optString("label") + " (chỉ 1 lần)", true, "", v -> {
                     sp.edit().putString("code_" + id, v).apply();
                     run(x);
                 });
