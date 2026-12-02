@@ -32,6 +32,12 @@ try {
     total = j.total != null ? j.total : (j.totalElements != null ? j.totalElements : d.length);
     d.forEach(function (x) {
       var st = String(x.trangThai == null ? '' : x.trangThai), bw = String(x.trangThaiBuocXuLy == null ? '' : x.trangThaiBuocXuLy);
+      if (ei > 0 && !st && !bw) { /* 'Tra cứu hồ sơ' đặt tên trường khác: gom mọi trường dạng trạng thái/tình trạng */
+        var gk = [];
+        Object.keys(x).forEach(function (k) { var v = x[k]; if (/trang.?thai|tinh.?trang|status|buoc/i.test(k) && v != null && typeof v !== 'object') gk.push(String(v)); });
+        st = gk.join(' / ');
+        if (!st && !window.__hkeys) window.__hkeys = Object.keys(x).join(',');
+      }
       var key = st + (bw ? ' / ' + bw : '');
       dist[key] = (dist[key] || 0) + 1; all++;
       var numeric = /^\d+$/.test(st);
@@ -49,7 +55,8 @@ try {
   }
   ei++;
   }
-  var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
+  if (window.__hkeys) all += 0;
+  var distTxt = (window.__hkeys ? 'Các trường: ' + window.__hkeys.slice(0, 300) + '\n' : '') + 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
   if (!rows.length && !all) {
     /* Màn 'Hồ sơ chờ xử lý' của tài khoản này trống: học lại cách màn 'Tra cứu hồ sơ' gọi API (chỉ đọc cấu trúc, không gửi dữ liệu đi đâu) */
     var caps = [], oF = window.fetch, oS = XMLHttpRequest.prototype.send, oO = XMLHttpRequest.prototype.open;
