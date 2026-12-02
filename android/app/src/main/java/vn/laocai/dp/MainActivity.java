@@ -395,6 +395,12 @@ public class MainActivity extends Activity {
                         .setNegativeButton("Hủy", (DialogInterface.OnClickListener) null).show();
                 }
             }), eq());
+            linearLayout3.addView(btn("⚠ Cảnh báo tồn", 0xFFC62828, -1, new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    MainActivity.this.showCanhBaoTon();
+                }
+            }), eq());
         }
         JSONArray optJSONArray = this.cfg.optJSONArray("xa");
         if (optJSONArray != null) {
@@ -695,6 +701,52 @@ public class MainActivity extends Activity {
         stateListDrawable.addState(new int[]{android.R.attr.state_pressed}, gradientDrawable2);
         stateListDrawable.addState(new int[0], gradientDrawable);
         return stateListDrawable;
+    }
+
+    /* Cảnh báo hồ sơ tồn: mở trang tthc (popup tự bật với ?alert=1) trong cửa sổ riêng, không đụng phiên gqtthc ở màn chính */
+    void showCanhBaoTon() {
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1);
+        box.setBackgroundColor(0xFFFFFFFF);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(0);
+        bar.setBackgroundColor(0xFFB71C1C);
+        bar.setPadding(dp(10), dp(6), dp(10), dp(6));
+        TextView title = new TextView(this);
+        title.setText("⚠ Cảnh báo hồ sơ tồn - Trực tuyến");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15.0f);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        Button close = new Button(this);
+        close.setText("Đóng");
+        close.setAllCaps(false);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dlg.dismiss();
+            }
+        });
+        bar.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        WebView wv = new WebView(this);
+        WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        wv.setWebViewClient(new WebViewClient());
+        wv.loadUrl("https://laocai-tthc.pages.dev/?alert=1&_=" + System.currentTimeMillis());
+        box.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        dlg.setContentView(box);
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface d) {
+                wv.destroy();
+            }
+        });
+        dlg.show();
     }
 
     Button btn(String str, int i, int i2, View.OnClickListener onClickListener) {
