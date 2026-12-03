@@ -486,12 +486,15 @@ const anyBusy=()=>schedBusy||busy03||busyPb;
 async function runAutoPar(id,label,month){
   const x=cfg.xa.find(v=>v.id===id);let w=null,res;
   if(!month){const nw=new Date();month=nw.getFullYear()+'-'+(nw.getMonth()+1)}
+  if(batchStop&&!schedBusy&&(id==='dong03'?!busyPb:!busy03))batchStop=false; /* cờ Dừng còn sót từ lần bấm trước */
   try{
     w=await openWorker();
     if(!w){res='✕ không mở được luồng (chưa đăng nhập gqtthc?)'}
     else{const r=await runWaitCore(id,month,null,null,w.webContents,true);res=r.err?('✕ '+r.err):r.result==='done'?'✅ xong':(r.result==='fail'?('✕ '+String(r.msg||'').slice(0,160)):(r.need?'⚠ chưa có mã':String(r.result||'?')))}
   }catch(e){res='✕ '+(e&&e.message||e)}
   finally{if(w){try{w.destroy()}catch(_){}}}
+  /* nút Dừng đặt cờ chung batchStop: khi luồng ẩn này kết thúc mà không còn lượt nào khác chạy thì hạ cờ, kẻo lượt tự động sau bị dừng ngay */
+  setTimeout(()=>{if(!schedBusy&&(id==='dong03'?!busyPb:!busy03))batchStop=false},0);
   const t=label+' ('+(x?x.label:id)+') '+res;log(t);
   try{const dd=new Date(),q=n=>String(n).padStart(2,'0');tipSet(label+' xong '+q(dd.getHours())+':'+q(dd.getMinutes())+' · '+res)}catch(_){}
   try{trackAutoFails([res.startsWith('✅')?'✅ '+(x?x.label:id):res+' '+(x?x.label:id)])}catch(_){}
