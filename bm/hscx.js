@@ -45,7 +45,7 @@ try {
     page++;
   }
   var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
-  if (!rows.length) { say('⚠ Không có hồ sơ nào đang chờ xử lý trong ' + all + ' hồ sơ. ' + distTxt, true); setTimeout(function () { box.remove(); }, 90000); return; }
+  /* 1.1.200: không có hồ sơ chờ vẫn gửi danh sách rỗng để Sheet xóa hồ sơ tồn cũ và báo ✅ (trước đây hộp bắt đầu bằng ⚠ nên app chờ 90 giây rồi báo 'mất khung tiến độ') */
   var pick = function (j) {
     var d0 = (j && j.data) || {}, f = {};
     try { f = typeof d0.detail === 'string' ? JSON.parse(d0.detail) : (d0.detail || {}); } catch (e0) { f = {}; }
