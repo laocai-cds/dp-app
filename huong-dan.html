@@ -1,67 +1,56 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Hướng dẫn sử dụng - ĐỒNG BỘ DVC LÀO CAI</title>
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Hướng dẫn sử dụng - ĐỒNG BỘ DVC LÀO CAI</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,"Segoe UI",sans-serif;color:#1b2b44;background:#eef3fa}
-header{background:#0f3a6e;color:#fff;padding:16px 26px;position:sticky;top:0;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-header h1{margin:0;font-size:19px}header p{margin:3px 0 0;opacity:.85;font-size:13px}
-main{max-width:860px;margin:0 auto;padding:18px 22px 40px}
-section{background:#fff;border-radius:12px;padding:14px 20px;margin:14px 0;box-shadow:0 1px 4px rgba(15,58,110,.12)}
-h2{margin:0 0 8px;font-size:16.5px;color:#0f3a6e}h2 span{display:inline-block;background:#0f3a6e;color:#fff;border-radius:50%;width:24px;height:24px;line-height:24px;text-align:center;font-size:13px;margin-right:8px}
-ol,ul{margin:6px 0 4px;padding-left:22px}li{margin:3px 0}
-.b{display:inline-block;background:#e07b00;color:#fff;font-weight:700;border-radius:6px;padding:0 8px;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
-.g{display:inline-block;background:#169a4a;color:#fff;font-weight:700;border-radius:6px;padding:0 8px;font-size:13px}
-.k{display:inline-block;background:#e8f1ff;color:#0f3a6e;font-weight:700;border-radius:6px;padding:0 8px;font-size:13px;border:1px solid #c5d8f5}
-.warn{background:#fff6e5;border-left:4px solid #e07b00;padding:8px 12px;border-radius:6px;margin:8px 0}
-.ok{background:#e9f8ef;border-left:4px solid #169a4a;padding:8px 12px;border-radius:6px;margin:8px 0}
-table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d6e0ef;padding:6px 9px;text-align:left;vertical-align:top}th{background:#eaf1fb}
-
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:8px}
-.box{display:block;text-decoration:none;color:#0f3a6e;background:#f4f8fe;border:1px solid #c9daf2;border-radius:10px;padding:10px 12px;transition:.15s}
-.box:hover{background:#0f3a6e;color:#fff;border-color:#0f3a6e;transform:translateY(-1px);box-shadow:0 4px 10px rgba(15,58,110,.25)}
-.box b{display:block;font-size:14.5px}.box small{display:block;opacity:.75;margin-top:2px;font-size:12px;word-break:break-all}
-.box.hq{background:#fff6e5;border-color:#f0c985}.box.hq:hover{background:#e07b00;border-color:#e07b00}
-nav{background:#fff;margin:14px 0 0;border-radius:12px;padding:10px 16px;box-shadow:0 1px 4px rgba(15,58,110,.12);font-size:14px}nav a{color:#0f3a6e;font-weight:700;text-decoration:none;margin-right:14px;white-space:nowrap}nav a:hover{text-decoration:underline}
-</style></head><body>
-<header><h1>📖 Hướng dẫn — ĐỒNG BỘ DVC LÀO CAI</h1><p><span style="display:inline-block;background:#e8f1ff;color:#0b2a66;font-weight:800;border-radius:12px;padding:2px 12px">Phát triển bởi: Mr. Dũng - Phòng CĐS-CY VPTU Lào Cai</span></p></header>
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;font:14px/1.5 system-ui,"Segoe UI",sans-serif;color:#1b2b44;background:#eef3fa;display:flex;flex-direction:column}
+header{background:#0f3a6e;color:#fff;padding:10px 20px;flex:none}header h1{margin:0;font-size:17px}header p{margin:2px 0 0;opacity:.85;font-size:12px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#fff;box-shadow:0 1px 4px rgba(15,58,110,.15);flex:none}
+nav button{border:1px solid #c5d8f5;background:#f4f8fe;color:#0f3a6e;font:700 13px system-ui;border-radius:8px;padding:5px 12px;cursor:pointer}
+nav button.on{background:#0f3a6e;color:#fff;border-color:#0f3a6e}
+main{flex:1;overflow:auto;padding:12px 18px 14px}.p{display:none;max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 1px 4px rgba(15,58,110,.12)}.p.on{display:block}
+h2{margin:0 0 6px;font-size:16px;color:#0f3a6e}ul{margin:4px 0;padding-left:20px}li{margin:3px 0}
+.b{background:#e07b00;color:#fff}.g{background:#169a4a;color:#fff}.k{background:#e8f1ff;color:#0f3a6e;border:1px solid #c5d8f5}.pu{background:#7a2e8e;color:#fff}
+.t{display:inline-block;font-weight:700;border-radius:6px;padding:0 7px;font-size:12.5px}
+.warn{background:#fff6e5;border-left:4px solid #e07b00;padding:6px 10px;border-radius:6px;margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:13.5px}td,th{border:1px solid #d6e0ef;padding:5px 8px;text-align:left;vertical-align:top}th{background:#eaf1fb;width:30%}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:6px}
+.chip{display:block;text-decoration:none;color:#0f3a6e;background:#f4f8fe;border:1px solid #c9daf2;border-radius:8px;padding:5px 9px}.chip:hover{background:#0f3a6e;color:#fff}.chip b{display:block;font-size:13px}.chip small{opacity:.7;font-size:11px}.chip.hq{background:#fff6e5;border-color:#f0c985}
+</style>
+<header><h1>📖 Hướng dẫn — ĐỒNG BỘ DVC LÀO CAI</h1><p>Phát triển bởi: Mr. Dũng - Phòng CĐS-CY VPTU Lào Cai</p></header>
+<nav id="tabs"></nav>
 <main>
-<nav>Đi nhanh tới: <a href="#s1">Bắt đầu</a><a href="#s2">Đảng phí</a><a href="#s3">03 thủ tục</a><a href="#s4">Tự động</a><a href="#s5">Mã</a><a href="#s6">Cập nhật</a><a href="#s7">Sự cố</a><a href="#web">🌐 Website</a></nav>
-<section id="s1"><h2><span>1</span>Bắt đầu</h2><ol><li>Đăng nhập <b>gqtthc</b> trong khung bên dưới. Ứng dụng nhớ phiên đăng nhập.</li><li>Bấm <span class="g">▾ ĐP các đơn vị</span>, chọn xã rồi lấy dữ liệu. Lần đầu nhập <b>mã đồng bộ</b> của xã (lưu trên máy).</li><li>Chờ thông báo <b>✅ HOÀN THÀNH</b> (thường 1–2 phút mỗi xã).</li></ol>
-<div class="warn">Hiện dải đỏ <b>"mất phiên đăng nhập"</b>: bấm <span class="k">🔑 Đăng nhập lại</span>, rồi chạy lại. Nên để tích <b>Giữ phiên</b> ở góc trên.</div></section>
-<section id="s2"><h2><span>2</span>Lấy dữ liệu đảng phí</h2><table><tr><th>Muốn</th><th>Làm</th></tr>
-<tr><td>Lấy nhiều xã</td><td>Tích các xã (hoặc <b>Tất cả</b>) → chọn <b>Tháng</b> → <span class="g">▶ Lấy dữ liệu các xã đã chọn</span>.</td></tr>
-<tr><td>Cách chạy</td><td><b>Lần lượt</b>: ổn định, ít lỗi. <b>Đồng thời</b>: nhanh hơn nhưng dễ báo chậm khi gqtthc bận.</td></tr>
-<tr><td>Xã bị lỗi</td><td>Bấm nút cam <b>↻ Chạy lại đơn vị lỗi</b>.</td></tr>
-<tr><td>Dừng giữa chừng</td><td>Bấm <b>■ Dừng</b>.</td></tr>
-<tr><td>Thêm xã mới</td><td>Kéo nút <b>ĐP</b> trên website xã thả vào cửa sổ, hoặc <b>Công cụ → Thiết lập → ➕ Thêm xã</b>.</td></tr>
-<tr><td>Xem mạng</td><td>Ô <b>Mạng</b> cạnh Giữ phiên cho biết gqtthc phản hồi nhanh hay chậm. Bấm để đo lại.</td></tr></table></section>
-<section id="s3"><h2><span>3</span>Đồng bộ 03 thủ tục</h2><ol><li>Chọn <b>Tháng</b>.</li><li>Bấm <span class="g">🔄 Đồng bộ 03 thủ tục</span>. Lần đầu nhập <b>mã truy cập</b> (dùng bộ gõ tiếng Anh) rồi <b>Lưu và chạy</b>.</li><li>Chờ <b>✅ HOÀN THÀNH</b>. Trang tthc tự cập nhật số liệu.</li></ol>
-<ul><li>Ứng dụng dùng lại kết quả trong 60 phút để chạy nhanh. Cần số mới ngay: <span class="k">⚡ Lấy mới ngay</span>.</li><li>Đổi mã: <span class="k">🔑 Đổi mã 03</span>.</li></ul></section>
-<section id="s4"><h2><span>4</span>Tự động</h2><ul><li><b>Tự động lấy dữ liệu đảng phí</b>: tích xã, tích ô, nhập số phút (nên 20–30).</li><li><b>Tự động Đồng bộ 03</b>: tích ô, nhập số phút (từ 30, nên 60).</li><li><b>Tự chạy hằng ngày</b>: tích xã, tích ô, chọn giờ (ví dụ 06:00). Có thể tích <b>Tự mở cùng Windows</b>. Bấm <b>Xem nhật ký</b> để xem kết quả.</li></ul>
-<div class="ok">Điều kiện: máy bật, ứng dụng đang mở (có thể thu nhỏ) và đã đăng nhập gqtthc.</div></section>
-<section id="s5"><h2><span>5</span>Mã đồng bộ</h2><ul><li><b>Mã riêng của xã</b>: nhập khi bấm nút xã lần đầu.</li><li><b>Mã chung</b>: <b>Công cụ → Thiết lập</b>, nhập ô <b>Mã chung</b> rồi <b>Lưu mã chung</b>. Xã chưa có mã riêng sẽ dùng mã này.</li><li><b>Mã 03</b>: riêng, không dùng mã chung.</li></ul>
-<p>Nhập sai mã: bấm lại nút để nhập mã đúng.</p></section>
-<section id="s6"><h2><span>6</span>Cập nhật</h2><ol><li>Bấm <span class="k">Kiểm tra cập nhật</span>. Có bản mới thì hiện nút xanh <b>⬇ Tải bản …</b>.</li><li>Tải xong, <b>đóng ứng dụng</b>, bấm đôi file <b>DongBo-DVCLaoCai-Setup.exe</b> để cài đè. Cài đặt và mã vẫn được giữ.</li></ol>
-<p>Windows cảnh báo: chọn <b>More info → Run anyway</b>. Bản mới nhất luôn có tại github.com/laocai-cds/dp-app/releases/latest.</p></section>
-<section id="s7"><h2><span>7</span>Sự cố thường gặp</h2><table><tr><th>Hiện tượng</th><th>Cách xử lý</th></tr>
-<tr><td>Dải đỏ mất phiên</td><td>Bấm <b>Đăng nhập lại</b> (VNeID/OTP), rồi chạy lại.</td></tr>
-<tr><td>Báo API chậm, lỗi 500/504</td><td>gqtthc đang bận. Chọn chạy <b>Lần lượt</b>, hoặc chạy lại sáng sớm hoặc buổi trưa.</td></tr>
-<tr><td>Đã gửi nhưng Sheet chưa cập nhật</td><td>Mã đồng bộ sai: bấm lại nút xã, nhập đúng mã.</td></tr>
-<tr><td>Xã báo "chưa có mã"</td><td>Bấm riêng xã đó một lần để nhập mã, hoặc lưu Mã chung.</td></tr>
-<tr><td>Muốn xem lịch sử chạy</td><td>Bấm <b>Xem nhật ký</b>.</td></tr></table></section>
-<section id="web"><h2><span>8</span>🌐 Website các đơn vị</h2><p>Bấm vào ô của đơn vị để mở website theo dõi thu nộp đảng phí trong trình duyệt.</p><div class="grid">
-<a class="box hq" href="https://laocai-tthc.pages.dev/" target="_blank" rel="noopener"><b>Cổng thu nộp đảng phí tỉnh Lào Cai (tthc)</b><small>laocai-tthc.pages.dev</small></a>
-<a class="box" href="https://vanban.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Văn Bàn</b><small>vanban.pages.dev</small></a>
-<a class="box" href="https://xuanhoa.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Xuân Hòa</b><small>xuanhoa.pages.dev</small></a>
-<a class="box" href="https://pungluong.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Púng Luông</b><small>pungluong.pages.dev</small></a>
-<a class="box" href="https://baothang.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Bảo Thắng</b><small>baothang.pages.dev</small></a>
-<a class="box" href="https://luongthinh.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Lương Thịnh</b><small>luongthinh.pages.dev</small></a>
-<a class="box" href="https://nghiado.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Nghĩa Đô</b><small>nghiado.pages.dev</small></a>
-<a class="box" href="https://phinhho.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Phình Hồ</b><small>phinhho.pages.dev</small></a>
-<a class="box" href="https://phuckhanh.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Phúc Khánh</b><small>phuckhanh.pages.dev</small></a>
-<a class="box" href="https://xasimacai.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Si Ma Cai</b><small>xasimacai.pages.dev</small></a>
-<a class="box" href="https://tramtau.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Trạm Tấu</b><small>tramtau.pages.dev</small></a>
-<a class="box" href="https://densang.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Dền Sáng</b><small>densang.pages.dev</small></a>
-<a class="box" href="https://xuanquang.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Xuân Quang</b><small>xuanquang.pages.dev</small></a>
-<a class="box" href="https://baoyen.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Bảo Yên</b><small>baoyen.pages.dev</small></a>
-<a class="box" href="https://xavolao.pages.dev/" target="_blank" rel="noopener"><b>Đảng bộ xã Võ Lao</b><small>xavolao.pages.dev</small></a>
-</div></section>
-</main></body></html>
+<section class="p on" data-t="Bắt đầu"><h2>Bắt đầu</h2><ul>
+<li>Đăng nhập <b>gqtthc</b> ở khung bên dưới; app nhớ phiên. Nên tích <b>Giữ phiên</b> ở góc trên.</li>
+<li>Bấm <span class="t g">▾ ĐP các đơn vị</span>, tích xã, rồi lấy dữ liệu. Lần đầu nhập <b>mã đồng bộ</b> của xã (lưu trên máy).</li>
+<li>Chờ <b>✅ HOÀN THÀNH</b> (thường 1–2 phút mỗi xã).</li></ul>
+<div class="warn">Hiện dải đỏ <b>“mất phiên đăng nhập”</b>: bấm <span class="t k">🔑 Đăng nhập lại</span> rồi chạy lại.</div></section>
+<section class="p" data-t="Đảng phí"><h2>Hàng Đảng phí (chạy tay)</h2><table>
+<tr><th>Lấy dữ liệu xã</th><td>Tích xã (hoặc <b>Tất cả</b>) → chọn <b>Tháng</b> → <span class="t g">▶ Lấy dữ liệu các xã đã chọn</span></td></tr>
+<tr><th>Cách chạy</th><td><b>Lần lượt</b>: ổn định. <b>Đồng thời</b>: nhanh hơn, dễ báo chậm khi gqtthc bận.</td></tr>
+<tr><th>Theo dõi phân bổ</th><td><span class="t pu">📊 Theo dõi phân bổ</span>: lấy bảng phân bổ kèm đơn vị con của tháng đã chọn, lưu lên Sheet; xem trên trang tthc (Quản trị).</td></tr>
+<tr><th>Xã lỗi / dừng</th><td><span class="t b">↻ Chạy lại đơn vị lỗi</span> · <b>■ Dừng</b> khi đang chạy tay.</td></tr>
+<tr><th>Thêm xã mới</th><td>Kéo nút ĐP trên website xã thả vào cửa sổ, hoặc <b>Công cụ → Thiết lập → ➕ Thêm xã</b>.</td></tr></table></section>
+<section class="p" data-t="03 thủ tục"><h2>Hàng 03 thủ tục (chạy tay)</h2><ul>
+<li>Chọn <b>Tháng</b> riêng của hàng này → <span class="t g">🔄 Đồng bộ 03 thủ tục</span>. Lần đầu nhập mã truy cập (bộ gõ tiếng Anh).</li>
+<li>App dùng lại kết quả 60 phút cho nhanh. Cần số mới ngay: <span class="t k">⚡ Lấy mới ngay</span> (10–15 phút). Đổi mã: <span class="t k">🔑 Đổi mã 03</span>.</li>
+<li><span class="t b">📥 Hồ sơ chờ xử lý</span>: đẩy danh sách hồ sơ đang chờ lên Sheet cho cảnh báo hồ sơ tồn (không phụ thuộc tháng).</li></ul></section>
+<section class="p" data-t="Tự động"><h2>Khối TỰ ĐỘNG</h2><ul>
+<li>Có 4 dòng: <b>đảng phí</b>, <b>03 thủ tục</b>, <b>Theo dõi phân bổ</b> (mỗi dòng có <b>tháng</b> + <b>số phút</b> riêng) và <b>Hồ sơ chờ xử lý</b> (chỉ số phút).</li>
+<li>Tích ô là <b>chạy ngay lượt đầu</b>, sau đó cứ đủ số phút lại chạy. Chọn <b>“Tháng hiện tại (tự đổi)”</b> để tự theo tháng mới.</li>
+<li>03, phân bổ, hồ sơ chạy <b>ngầm, song song</b>; xem kết quả ở <b>Xem nhật ký</b>. Số phút nên: đảng phí 20–30, 03 từ 60, phân bổ từ 60.</li>
+<li><span class="t b">■ Dừng lượt tự động</span> dừng các lượt đang chạy; muốn ngừng hẳn thì bỏ tích ô.</li></ul>
+<div class="warn">Điều kiện: máy bật, app đang mở (thu nhỏ được) và đã đăng nhập gqtthc.</div></section>
+<section class="p" data-t="Mã & cập nhật"><h2>Mã đồng bộ và cập nhật</h2><ul>
+<li><b>Mã riêng của xã</b>: nhập khi bấm nút xã lần đầu. <b>Mã chung</b>: Công cụ → Thiết lập → ô Mã chung → Lưu mã chung (xã chưa có mã riêng dùng mã này). Nhập sai: bấm lại nút để nhập đúng.</li>
+<li><b>Cập nhật</b>: bấm Kiểm tra cập nhật; có bản mới thì tải, đóng app, chạy file <b>DongBo-DVCLaoCai-Setup.exe</b>. Windows cảnh báo: <b>More info → Run anyway</b>. Bản mới nhất: github.com/laocai-cds/dp-app/releases/latest</li></ul></section>
+<section class="p" data-t="Sự cố"><h2>Sự cố thường gặp</h2><table>
+<tr><th>Dải đỏ mất phiên</th><td>Bấm Đăng nhập lại (VNeID/OTP), rồi chạy lại.</td></tr>
+<tr><th>Lỗi API chậm, 500/504</th><td>gqtthc bận: chạy <b>Lần lượt</b>, hoặc chạy lại buổi sáng sớm / trưa.</td></tr>
+<tr><th>Gửi rồi Sheet chưa cập nhật</th><td>Mã đồng bộ sai: bấm lại nút xã, nhập đúng mã.</td></tr>
+<tr><th>Báo “chưa có mã”</th><td>Bấm riêng xã đó một lần để nhập mã, hoặc lưu Mã chung.</td></tr>
+<tr><th>Xem lịch sử chạy</th><td>Bấm <b>Xem nhật ký</b>.</td></tr></table></section>
+<section class="p" data-t="🌐 Website"><h2>Website các đơn vị</h2><p style="margin:2px 0">Bấm vào ô để mở website theo dõi thu nộp đảng phí trong trình duyệt.</p><div class="chips"><a class="chip hq" href="https://laocai-tthc.pages.dev/" target="_blank" rel="noopener"><b>Tỉnh Lào Cai (tthc)</b><small>laocai-tthc.pages.dev</small></a><a class="chip" href="https://vanban.pages.dev/" target="_blank" rel="noopener"><b>Văn Bàn</b><small>vanban.pages.dev</small></a><a class="chip" href="https://xuanhoa.pages.dev/" target="_blank" rel="noopener"><b>Xuân Hòa</b><small>xuanhoa.pages.dev</small></a><a class="chip" href="https://pungluong.pages.dev/" target="_blank" rel="noopener"><b>Púng Luông</b><small>pungluong.pages.dev</small></a><a class="chip" href="https://baothang.pages.dev/" target="_blank" rel="noopener"><b>Bảo Thắng</b><small>baothang.pages.dev</small></a><a class="chip" href="https://luongthinh.pages.dev/" target="_blank" rel="noopener"><b>Lương Thịnh</b><small>luongthinh.pages.dev</small></a><a class="chip" href="https://nghiado.pages.dev/" target="_blank" rel="noopener"><b>Nghĩa Đô</b><small>nghiado.pages.dev</small></a><a class="chip" href="https://phinhho.pages.dev/" target="_blank" rel="noopener"><b>Phình Hồ</b><small>phinhho.pages.dev</small></a><a class="chip" href="https://phuckhanh.pages.dev/" target="_blank" rel="noopener"><b>Phúc Khánh</b><small>phuckhanh.pages.dev</small></a><a class="chip" href="https://xasimacai.pages.dev/" target="_blank" rel="noopener"><b>Si Ma Cai</b><small>xasimacai.pages.dev</small></a><a class="chip" href="https://tramtau.pages.dev/" target="_blank" rel="noopener"><b>Trạm Tấu</b><small>tramtau.pages.dev</small></a><a class="chip" href="https://densang.pages.dev/" target="_blank" rel="noopener"><b>Dền Sáng</b><small>densang.pages.dev</small></a><a class="chip" href="https://xuanquang.pages.dev/" target="_blank" rel="noopener"><b>Xuân Quang</b><small>xuanquang.pages.dev</small></a><a class="chip" href="https://baoyen.pages.dev/" target="_blank" rel="noopener"><b>Bảo Yên</b><small>baoyen.pages.dev</small></a><a class="chip" href="https://xavolao.pages.dev/" target="_blank" rel="noopener"><b>Võ Lao</b><small>xavolao.pages.dev</small></a></div></section>
+</main>
+<script>
+var ps=[].slice.call(document.querySelectorAll('.p')),nv=document.getElementById('tabs');
+function show(i){ps.forEach(function(p,k){p.classList.toggle('on',k===i)});[].forEach.call(nv.children,function(b,k){b.classList.toggle('on',k===i)})}
+ps.forEach(function(p,i){var b=document.createElement('button');b.textContent=p.dataset.t;b.onclick=function(){show(i)};nv.appendChild(b)});show(0);
+</script></html>
