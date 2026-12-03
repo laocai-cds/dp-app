@@ -603,11 +603,11 @@ ipcMain.handle('reconcile',async()=>reconcileS02('Đối chiếu S02'));
 function tickSched(){
   const s=readSched();
   /* tự động Đồng bộ 03 thủ tục (tháng hiện tại): cứ mỗi N phút */
-  if(s.every03On&&!busy03&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery03||0)>=Math.max(30,+s.every03Mins||180)*60000){
+  if(s.every03On&&!busy03&&Date.now()-(s.lastEvery03||0)>=Math.max(30,+s.every03Mins||180)*60000){
     s.lastEvery03=Date.now();writeSched(s);busy03=true;
     runAutoPar('dong03','🔁 Tự động 03',null).catch(()=>{}).finally(()=>{busy03=false})}
   /* tự động Theo dõi phân bổ đảng phí (tháng hiện tại): cứ mỗi N phút */
-  if(s.everyPbOn&&!busyPb&&Date.now()-lastActive>180000&&Date.now()-(s.lastEveryPb||0)>=Math.max(10,+s.everyPbMins||180)*60000){
+  if(s.everyPbOn&&!busyPb&&Date.now()-(s.lastEveryPb||0)>=Math.max(10,+s.everyPbMins||180)*60000){
     s.lastEveryPb=Date.now();writeSched(s);busyPb=true;
     runAutoPar('phanbo','🔁 Tự động phân bổ',/^\d{4}-\d{1,2}$/.test(s.everyPbMonth||'')?s.everyPbMonth:null).catch(()=>{}).finally(()=>{busyPb=false})}
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
