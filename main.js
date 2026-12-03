@@ -612,7 +612,7 @@ function tickSched(){
   /* tự động Theo dõi phân bổ đảng phí (tháng hiện tại): cứ mỗi N phút */
   if(s.everyPbOn&&!busyPb&&Date.now()-(s.lastEveryPb||0)>=Math.max(10,+s.everyPbMins||180)*60000){
     s.lastEveryPb=Date.now();writeSched(s);busyPb=true;
-    runAutoPar('phanbo','🔁 Tự động phân bổ',/^\d{4}-\d{1,2}$/.test(s.everyPbMonth||'')?s.everyPbMonth:null).catch(()=>{}).finally(()=>{busyPb=false})}
+    runAutoPar('phanbo','🔁 Tự động phân bổ',null).catch(()=>{}).finally(()=>{busyPb=false})}
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
     s.lastEvery=Date.now();writeSched(s);schedBusy=true;
