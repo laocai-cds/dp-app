@@ -55,7 +55,7 @@ try {
       active--;
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  await Promise.all(Array.from({ length: 12 }, function () { return worker(); }));
   if (err) throw err;
   /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
   var rows = [], name = {};
