@@ -1,0 +1,105 @@
+/* Nút "Theo dõi phân bổ": lấy bảng "Quản lý theo dõi phân bổ Đảng phí tổ chức Đảng" của gqtthc (kèm TẤT CẢ đơn vị con các cấp)
+   → Apps Script "Input DangPhi" (type phanbo, tab PhanBo) → popup "Theo dõi phân bổ đảng phí" trên trang tthc.
+   Bỏ đơn vị hết hiệu lực; đơn vị con không có số liệu nào (toàn 0) bỏ cho nhẹ. Tháng lấy theo ô "Tháng" của app. */
+async function runPhanBo(API) {
+var box = document.createElement('div');
+box.style.cssText = 'position:fixed;top:14px;right:14px;z-index:2147483647;max-width:360px;background:#12315f;color:#fff;padding:12px 14px;border-radius:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35);white-space:pre-wrap';
+document.body.appendChild(box);
+var T0 = Date.now(), tick = null, base = '';
+var paint = function () { box.textContent = base + (tick ? '   ⏱ ' + Math.floor((Date.now() - T0) / 1000) + 's' : ''); };
+var say = function (t, kind) { base = t; box.style.background = kind === 'bad' ? '#a3231b' : kind === 'ok' ? '#0f8a3c' : '#12315f'; if (kind) { if (tick) { clearInterval(tick); tick = null; } } else if (!tick) tick = setInterval(paint, 1000); paint(); };
+try {
+  if (location.hostname.indexOf('gqtthc.dcs.vn') < 0) throw new Error('Hãy mở trang gqtthc.dcs.vn (đã đăng nhập) rồi bấm lại.');
+  if (!API) throw new Error('Chưa cấu hình địa chỉ Apps Script.');
+  var tk = localStorage.getItem('token');
+  if (!tk) throw new Error('Chưa đăng nhập gqtthc.dcs.vn.');
+  var pw = localStorage.getItem('pb.token') || '';
+  if (!pw) { pw = (prompt('Mật khẩu đồng bộ (Input DangPhi):') || '').trim(); if (!pw) { box.remove(); return; } }
+  var now = new Date(), y = now.getFullYear(), mo = now.getMonth() + 1;
+  var mm = /^(\d{4})-(\d{1,2})$/.exec(String(window.__dpMonth || ''));
+  if (mm && +mm[2] >= 1 && +mm[2] <= 12) { y = +mm[1]; mo = +mm[2]; }
+  var p2 = function (n) { return String(n).padStart(2, '0'); };
+  var last = new Date(y, mo, 0).getDate(), ky = p2(mo) + '/' + y;
+  var FROM = y + '-' + p2(mo) + '-01 00:00:00', TO = y + '-' + p2(mo) + '-' + p2(last) + ' 23:59:59';
+  var G = 'https://gateway-gqtthc.dcs.vn/report/theo-doi-thu-nop/search';
+  var H = { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' };
+  var call = async function (donViId, parentId) {
+    for (var a = 0; a < 3; a++) {
+      var r = await fetch(G, { method: 'POST', headers: H, body: JSON.stringify({ page: 1, size: 500, donViId: donViId, trangThaiDonVi: null, tyLeHoanThanh: null, parentId: parentId, kyDangPhiFrom: FROM, kyDangPhiTo: TO }) });
+      if (r.status === 401 || r.status === 403) throw new Error('Phiên gqtthc đã hết hạn, hãy đăng nhập lại rồi bấm lại.');
+      if (r.ok) { var j = await r.json(); if (String(j.err_code) === '0' || j.data) return j.data || []; }
+      await new Promise(function (z) { setTimeout(z, 800 * (a + 1)); });
+    }
+    throw new Error('API gqtthc không trả dữ liệu (parentId ' + parentId + ').');
+  };
+  /* đơn vị gốc: lấy từ chính trang (tổ chức đảng đang chọn), mặc định Đảng bộ tỉnh Lào Cai */
+  var ROOT = 2122408;
+  say('Đang lấy phân bổ đảng phí kỳ ' + ky + ' (cả đơn vị con)…');
+  var kids = {}, order = [], queue = [{ id: ROOT, lv: 0 }], active = 0, done = 0, err = null;
+  var money = function (x) { return Math.round(Number(x) || 0); };
+  var worker = async function () {
+    while (!err) {
+      var n = queue.shift();
+      if (!n) { if (active === 0) return; await new Promise(function (z) { setTimeout(z, 250); }); continue; }
+      active++;
+      try {
+        var d = await call(ROOT, n.id);
+        kids[n.id] = d.filter(function (x) { return x.trangThaiDonVi === 1; }).map(function (x) { return { id: x.donViId, lv: n.lv + 1, p: n.id, x: x }; });
+        kids[n.id].forEach(function (c) {
+          var x = c.x, any = money(x.soTienThuNop) || money(x.soTienDaHoanVaChoHoan) || money(x.soTienDaPhanBo) || money(x.soTienChuaPhanBo);
+          c.keep = c.lv === 1 || !!any;
+          if (x.coCapCon && any) queue.push({ id: c.id, lv: c.lv });
+        });
+        done++; say('Đang lấy phân bổ đảng phí kỳ ' + ky + ' · đã đọc ' + done + ' đơn vị cha…');
+      } catch (e) { err = e; }
+      active--;
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  if (err) throw err;
+  /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
+  var rows = [], name = {};
+  var fmt = function (n) { return money(n).toLocaleString('vi-VN'); };
+  var walk = function (pid) {
+    (kids[pid] || []).forEach(function (c) {
+      if (!c.keep) return;
+      var x = c.x; name[c.id] = x.tenDonVi;
+      var rate = Number(x.tiLePhanBoHoanThanh) || 0;
+      rows.push([String(c.lv), c.lv === 1 ? '' : (name[c.p] || ''), x.maDonVi || '', x.tenDonVi || '',
+        fmt(x.soTienThuNop), fmt(x.soTienDaHoanVaChoHoan), fmt(x.soTienDuocGiuLai), fmt(x.soTienPhanBo), fmt(x.soTienDaPhanBo), fmt(x.soTienGiuLai), fmt(x.soTienDaPhanBoThanhCong),
+        rate.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%', fmt(x.soTienChuaPhanBo), x.tenTrangThaiDonVi || 'Còn hiệu lực']);
+      walk(c.id);
+    });
+  };
+  walk(ROOT);
+  if (!rows.length) throw new Error('Không có đơn vị nào.');
+  var cols = ['Cấp', 'Đơn vị cấp trên', 'Mã đơn vị', 'Tên đơn vị', 'Số tiền đảng phí thu (1)', 'Số tiền đã hoàn/chờ hoàn (2)', 'Cần phân bổ: số tiền được giữ lại', 'Cần phân bổ: số tiền lên cấp trên', 'Số tiền đã phân bổ (3)', 'Đã phân bổ: số tiền đã giữ lại', 'Đã phân bổ: số tiền lên cấp trên', 'Tỉ lệ phân bổ hoàn thành (4)', 'Số tiền chưa phân bổ (5)', 'Trạng thái'];
+  var syncId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  say('Đang gửi ' + rows.length + ' đơn vị (kỳ ' + ky + ') lên Google Sheet…');
+  var body = new URLSearchParams({ payload: JSON.stringify({ type: 'phanbo', token: pw, syncId: syncId, ky: ky, cols: cols, rows: rows }) });
+  var resp = null;
+  try { var rr = await fetch(API, { method: 'POST', body: body }); resp = await rr.json(); }
+  catch (e) { try { await fetch(API, { method: 'POST', mode: 'no-cors', body: body }); } catch (e2) {} }
+  if (resp && resp.ok === false) {
+    if (/mật khẩu/i.test(String(resp.error || ''))) { try { localStorage.removeItem('pb.token'); } catch (e) {} throw new Error('Mật khẩu đồng bộ không đúng: ' + resp.error); }
+    throw new Error('Apps Script báo lỗi: ' + (resp.error || 'không rõ'));
+  }
+  var ok = resp && resp.ok === true ? resp : null;
+  for (var k = 0; k < 15 && !ok; k++) {
+    await new Promise(function (z) { setTimeout(z, 2000); });
+    ok = await new Promise(function (res) {
+      var cb = '__pbst' + Date.now() + k, s = document.createElement('script');
+      var t = setTimeout(function () { delete window[cb]; s.remove(); res(null); }, 9000);
+      window[cb] = function (v) { clearTimeout(t); delete window[cb]; s.remove(); res(v && v.ok && v.syncId === syncId ? v : null); };
+      s.onerror = function () { clearTimeout(t); res(null); };
+      s.src = API + '?action=phanbo_status&callback=' + cb + '&_=' + Date.now(); document.head.appendChild(s);
+    });
+  }
+  if (!ok) throw new Error('Đã gửi nhưng chưa xác nhận được việc lưu (sai mật khẩu hoặc Apps Script chưa cập nhật bản có "phanbo_status").');
+  try { localStorage.setItem('pb.token', pw); } catch (e) {}
+  var c1 = rows.filter(function (r) { return r[0] === '1'; }).length;
+  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText, 'ok');
+} catch (e) {
+  say('✕ ' + String(e && e.message || e), 'bad');
+}
+}

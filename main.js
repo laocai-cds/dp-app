@@ -61,6 +61,8 @@ const cfg=loadCfg();let BAR=cfg.only?110:178;
 if(!cfg.xa.some(x=>x.id==='dong03'))cfg.xa.push({id:'dong03',label:'Đồng bộ 03',fn:'run03Bookmarklet',file:'bm/dong03.js',key:'tthc03.code',arg:{},own:true,waitMin:90});
 /* Nút "Hồ sơ chờ xử lý": đổ danh sách hồ sơ chờ xử lý (trạng thái 4) lên Sheet cho cảnh báo hồ sơ tồn của trang tthc; mã đồng bộ riêng (hscx.token), nhập 1 lần */
 if(!cfg.xa.some(x=>x.id==='hscx'))cfg.xa.push({id:'hscx',label:'Hồ sơ chờ xử lý',fn:'runHscx',file:'bm/hscx.js',key:'hscx.token',arg:'https://script.google.com/macros/s/AKfycbwDSyjO2wZsqcNs40-VR_E5G6czcqmNkjVziKBRXqVay18wlHqaTaJUiK5Wsz2tFaHJ/exec',own:true,waitMin:30});
+/* Nút "Theo dõi phân bổ": bảng phân bổ đảng phí (kèm đơn vị con) → Apps Script Input DangPhi (type phanbo); mật khẩu đồng bộ riêng (pb.token), nhập 1 lần */
+if(!cfg.xa.some(x=>x.id==='phanbo'))cfg.xa.push({id:'phanbo',label:'Theo dõi phân bổ',fn:'runPhanBo',file:'bm/phanbo.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:30});
 /* ===== Xã thêm bằng cách kéo nút "ĐP" từ website xã vào app (lưu trên máy này) ===== */
 const extraFile=()=>path.join(app.getPath('userData'),'extra-xa.json');
 const readExtra=()=>{try{const a=JSON.parse(fs.readFileSync(extraFile(),'utf8'));return Array.isArray(a)?a:[]}catch(e){return[]}};
@@ -221,7 +223,7 @@ let batchStop=false;
 ipcMain.handle('run',(e,{id,code,api})=>doRun(id,code,api,''));
 ipcMain.handle('code:all',(e,c)=>{const o=readCodes();if(c){o.__all=String(c).trim()}else delete o.__all;writeCodes(o);return !!o.__all});
 ipcMain.handle('code:get',()=>readCodes().__all||'');
-ipcMain.handle('code:set',(e,id,c)=>{if((id!=='dong03'&&id!=='hscx')||!c)return{ok:false};const o=readCodes();o[id]=String(c).trim();writeCodes(o);return{ok:true}});
+ipcMain.handle('code:set',(e,id,c)=>{if((id!=='dong03'&&id!=='hscx'&&id!=='phanbo')||!c)return{ok:false};const o=readCodes();o[id]=String(c).trim();writeCodes(o);return{ok:true}});
 ipcMain.handle('code:hasAll',()=>!!readCodes().__all);
 ipcMain.handle('stop',()=>{batchStop=true;return true});
 ipcMain.handle('autoBusy',()=>!!schedBusy);
@@ -234,7 +236,7 @@ async function runWaitCore(id,month,code,api,wc,noReset){let r=await runWaitCore
   if(r&&r.result==='fail'&&/Mất khung/.test(String(r.msg||''))&&!batchStop){try{log('Tự thử lại 1 lần ('+id+'): mất khung tiến độ')}catch(_){}await killRun(wc);if(!batchStop)r=await runWaitCore0(id,month,code,api,wc,true)}
   recRes(id,r);
   /* mã truy cập bị máy chủ từ chối: xóa mã đã lưu để lần bấm sau hỏi nhập lại */
-  if(r&&r.result==='fail'&&(/Mã truy cập/i.test(String(r.msg||''))||(id==='hscx'&&/mật khẩu|không hợp lệ/i.test(String(r.msg||''))))){try{const c=readCodes();if(c[id]){delete c[id];writeCodes(c)}}catch(_){}}if(r&&r.result&&r.result!=='done'){try{log('Dọn lần chạy dở ('+id+', '+r.result+'): tải lại trang gqtthc')}catch(_){}await killRun(wc)}return r}
+  if(r&&r.result==='fail'&&(/Mã truy cập/i.test(String(r.msg||''))||((id==='hscx'||id==='phanbo')&&/mật khẩu|không hợp lệ/i.test(String(r.msg||''))))){try{const c=readCodes();if(c[id]){delete c[id];writeCodes(c)}}catch(_){}}if(r&&r.result&&r.result!=='done'){try{log('Dọn lần chạy dở ('+id+', '+r.result+'): tải lại trang gqtthc')}catch(_){}await killRun(wc)}return r}
 async function runWaitCore0(id,month,code,api,wc,noReset){
   wc=wc||view.webContents;
   lastActive=Date.now();
