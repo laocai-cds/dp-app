@@ -253,7 +253,9 @@ async function runWaitCore0(id,month,code,api,wc,noReset){
     let st=null;try{st=await wc.executeJavaScript(BOXJS)}catch(_){}
     if(!st)continue;
     if(st.c){try{log('Hủy ('+id+'): khung tiến độ bị bấm ✕ hoặc trang gqtthc tải lại; thu nhỏ='+win.isMinimized())}catch(_){}return{result:'cancel'}}          /* chỉ coi là hủy khi người dùng bấm ✕ */
-    const t=st.t;
+    let t=st.t;
+    /* 1.1.201: hộp ✅ của tác vụ khác (vd 03 thủ tục) không được tính là kết quả của hscx/phanbo */
+    if(t&&t.startsWith('✅')&&((id==='hscx'&&!/hồ sơ/i.test(t))||(id==='phanbo'&&!/phân bổ/i.test(t))))t=null;
     if(t){seen=true;lostAt=0;
       if(t.startsWith('✅')){try{const m=String(st.f||'').match(/Tổng[\s\S]*?Xác nhận\s*[\d.,]+\s*(?:s|giây|ms)/);const tm=(m?m[0].replace(/\s+/g,' '):String(st.f||'').replace(/\s+/g,' ').slice(-260));if(tm!==lastTimingTxt){lastTimingTxt=tm;log('⏱ '+id+': '+tm)}}catch(_){}return{result:'done',msg:t}}
       if(t.startsWith('✕'))return{result:'fail',msg:t};
