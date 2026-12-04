@@ -64,7 +64,7 @@ if(!cfg.xa.some(x=>x.id==='hscx'))cfg.xa.push({id:'hscx',label:'Hồ sơ chờ x
 /* Nút "Theo dõi phân bổ": bảng phân bổ đảng phí (kèm đơn vị con) → Apps Script Input DangPhi (type phanbo); mật khẩu đồng bộ riêng (pb.token), nhập 1 lần */
 if(!cfg.xa.some(x=>x.id==='phanbo'))cfg.xa.push({id:'phanbo',label:'Theo dõi phân bổ',fn:'runPhanBo',file:'bm/phanbo.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:30});
 /* Nút "Sổ S02": đọc sổ S02 của 103 đơn vị (kèm đảng bộ cấp dưới) → Apps Script Input DangPhi (type s02) → sổ S05 trên trang tthc; tự chạy mỗi ngày 1 lần */
-if(!cfg.xa.some(x=>x.id==='s02'))cfg.xa.push({id:'s02',label:'Sổ S02 (103 đơn vị)',fn:'runS02',file:'bm/s02.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:30});
+if(!cfg.xa.some(x=>x.id==='s02'))cfg.xa.push({id:'s02',label:'Sổ S02 (103 đơn vị)',fn:'runS02',file:'bm/s02.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:90});
 /* ===== Xã thêm bằng cách kéo nút "ĐP" từ website xã vào app (lưu trên máy này) ===== */
 const extraFile=()=>path.join(app.getPath('userData'),'extra-xa.json');
 const readExtra=()=>{try{const a=JSON.parse(fs.readFileSync(extraFile(),'utf8'));return Array.isArray(a)?a:[]}catch(e){return[]}};
