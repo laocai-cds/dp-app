@@ -63,6 +63,8 @@ if(!cfg.xa.some(x=>x.id==='dong03'))cfg.xa.push({id:'dong03',label:'Đồng bộ
 if(!cfg.xa.some(x=>x.id==='hscx'))cfg.xa.push({id:'hscx',label:'Hồ sơ chờ xử lý',fn:'runHscx',file:'bm/hscx.js',key:'hscx.token',arg:'https://script.google.com/macros/s/AKfycbwDSyjO2wZsqcNs40-VR_E5G6czcqmNkjVziKBRXqVay18wlHqaTaJUiK5Wsz2tFaHJ/exec',own:true,waitMin:30});
 /* Nút "Theo dõi phân bổ": bảng phân bổ đảng phí (kèm đơn vị con) → Apps Script Input DangPhi (type phanbo); mật khẩu đồng bộ riêng (pb.token), nhập 1 lần */
 if(!cfg.xa.some(x=>x.id==='phanbo'))cfg.xa.push({id:'phanbo',label:'Theo dõi phân bổ',fn:'runPhanBo',file:'bm/phanbo.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:30});
+/* Nút "Biểu B02": số B03 cả quý → Apps Script Input DangPhi (type b02) → biểu B02/ĐP trên trang tthc; tự chạy mỗi ngày 1 lần cùng Sổ S05 */
+if(!cfg.xa.some(x=>x.id==='b02'))cfg.xa.push({id:'b02',label:'Biểu B02',fn:'runB02',file:'bm/b02.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:8});
 /* Nút "Sổ S05" (id s02: đọc báo cáo S02 của gqtthc) cho 103 đơn vị (kèm đảng bộ cấp dưới) → Apps Script Input DangPhi (type s02) → sổ S05 trên trang tthc; tự chạy mỗi ngày 1 lần */
 if(!cfg.xa.some(x=>x.id==='s02'))cfg.xa.push({id:'s02',label:'Sổ S05 (103 đơn vị)',fn:'runS02',file:'bm/s02.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:90});
 /* ===== Xã thêm bằng cách kéo nút "ĐP" từ website xã vào app (lưu trên máy này) ===== */
@@ -206,6 +208,7 @@ async function doRun(id,code,api,month,wc){
   if(code||api)writeCodes(codes);
   /* Sổ S05 gửi cùng Apps Script với Theo dõi phân bổ / ĐP Tỉnh: lần đầu dùng lại mật khẩu đã lưu ('' = đã bị từ chối, phải nhập lại) */
   if(id==='s02'&&codes.s02===undefined&&(codes.phanbo||codes.tthc))codes.s02=codes.phanbo||codes.tthc;
+  if(id==='b02'&&codes.b02===undefined&&(codes.s02||codes.phanbo||codes.tthc))codes.b02=codes.s02||codes.phanbo||codes.tthc;
   const needApi=x.fn==='dpBookmarklet';
   const apiUrl=needApi?(codes[id+'_api']||(typeof x.arg==='string'?x.arg:'')):'';
   if(needApi&&!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(apiUrl))return{need:'api'};
@@ -227,7 +230,7 @@ let batchStop=false;
 ipcMain.handle('run',(e,{id,code,api})=>doRun(id,code,api,''));
 ipcMain.handle('code:all',(e,c)=>{const o=readCodes();if(c){o.__all=String(c).trim()}else delete o.__all;writeCodes(o);return !!o.__all});
 ipcMain.handle('code:get',()=>readCodes().__all||'');
-ipcMain.handle('code:set',(e,id,c)=>{if((id!=='dong03'&&id!=='hscx'&&id!=='phanbo'&&id!=='s02')||!c)return{ok:false};const o=readCodes();o[id]=String(c).trim();writeCodes(o);return{ok:true}});
+ipcMain.handle('code:set',(e,id,c)=>{if((id!=='dong03'&&id!=='hscx'&&id!=='phanbo'&&id!=='s02'&&id!=='b02')||!c)return{ok:false};const o=readCodes();o[id]=String(c).trim();writeCodes(o);return{ok:true}});
 ipcMain.handle('code:hasAll',()=>!!readCodes().__all);
 ipcMain.handle('stop',()=>{batchStop=true;return true});
 ipcMain.handle('autoBusy',()=>!!(schedBusy||busy03||busyPb||busyHs||busyS02));
@@ -241,6 +244,7 @@ async function runWaitCore(id,month,code,api,wc,noReset){let r=await runWaitCore
   recRes(id,r);
   if(id==='s02'&&r&&r.result==='done'){try{const sc=readSched();sc.lastS02Ok=Date.now();writeSched(sc)}catch(_){}}
   if(id==='s02'&&r&&r.result==='fail'&&/mật khẩu|không hợp lệ/i.test(String(r.msg||''))){try{const c=readCodes();c.s02='';writeCodes(c)}catch(_){}}
+  if(id==='b02'&&r&&r.result==='fail'&&/mật khẩu|không hợp lệ/i.test(String(r.msg||''))){try{const c=readCodes();c.b02='';writeCodes(c)}catch(_){}}
   /* mã truy cập bị máy chủ từ chối: xóa mã đã lưu để lần bấm sau hỏi nhập lại */
   if(r&&r.result==='fail'&&(/Mã truy cập/i.test(String(r.msg||''))||((id==='hscx'||id==='phanbo')&&/mật khẩu|không hợp lệ/i.test(String(r.msg||''))))){try{const c=readCodes();if(c[id]){delete c[id];writeCodes(c)}}catch(_){}}if(r&&r.result&&r.result!=='done'){try{log('Dọn lần chạy dở ('+id+', '+r.result+'): tải lại trang gqtthc')}catch(_){}await killRun(wc)}return r}
 async function runWaitCore0(id,month,code,api,wc,noReset){
@@ -261,7 +265,7 @@ async function runWaitCore0(id,month,code,api,wc,noReset){
     if(st.c){try{log('Hủy ('+id+'): khung tiến độ bị bấm ✕ hoặc trang gqtthc tải lại; thu nhỏ='+win.isMinimized())}catch(_){}return{result:'cancel'}}          /* chỉ coi là hủy khi người dùng bấm ✕ */
     let t=st.t;
     /* 1.1.201: hộp ✅ của tác vụ khác (vd 03 thủ tục) không được tính là kết quả của hscx/phanbo */
-    if(t&&t.startsWith('✅')&&((id==='hscx'&&!/hồ sơ/i.test(t))||(id==='phanbo'&&!/phân bổ/i.test(t))||(id==='s02'&&!/số S05 quý/i.test(t))))t=null;
+    if(t&&t.startsWith('✅')&&((id==='hscx'&&!/hồ sơ/i.test(t))||(id==='phanbo'&&!/phân bổ/i.test(t))||(id==='s02'&&!/số S05 quý/i.test(t))||(id==='b02'&&!/biểu B02 quý/i.test(t))))t=null;
     if(t){seen=true;lostAt=0;
       if(t.startsWith('✅')){try{const m=String(st.f||'').match(/Tổng[\s\S]*?Xác nhận\s*[\d.,]+\s*(?:s|giây|ms)/);const tm=(m?m[0].replace(/\s+/g,' '):String(st.f||'').replace(/\s+/g,' ').slice(-260));if(tm!==lastTimingTxt){lastTimingTxt=tm;log('⏱ '+id+': '+tm)}}catch(_){}return{result:'done',msg:t}}
       if(t.startsWith('✕'))return{result:'fail',msg:t};
@@ -632,6 +636,7 @@ function tickSched(){
       busyS02=true;
       (async()=>{let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}
         if(!tok)return;const sc=readSched();sc.lastS02Try=Date.now();writeSched(sc);s.lastS02Try=sc.lastS02Try;
+        try{await runAutoPar('b02','🗓 Biểu B02 hằng ngày',null)}catch(_){}
         await runAutoPar('s02','🗓 Sổ S05 hằng ngày',null)})().catch(()=>{}).finally(()=>{busyS02=false})}}
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
