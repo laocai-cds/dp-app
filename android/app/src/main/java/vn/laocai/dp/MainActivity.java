@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
     JSONObject cfg;
     JSONObject dong03;
     JSONObject hscx;
+    JSONObject phanbo;
+    boolean pbBusy = false;
     Spinner monSp;
     TextView last03Tv;
 
@@ -405,6 +407,28 @@ public class MainActivity extends Activity {
                 @Override
                 public void onClick(View view) {
                     if (MainActivity.this.hscx != null) MainActivity.this.run(MainActivity.this.hscx);
+                }
+            }), eq());
+        }
+        /* Theo dõi phân bổ đảng phí (kèm đơn vị con), cùng bộ lấy số bm/phanbo.js với app máy tính */
+        try {
+            this.phanbo = new JSONObject("{\"id\":\"phanbo\",\"label\":\"Theo dõi phân bổ\",\"fn\":\"runPhanBo\",\"file\":\"bm/phanbo.js\",\"key\":\"pb.token\",\"arg\":\"https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec\",\"own\":true}");
+        } catch (Exception unused5) {
+            this.phanbo = null;
+        }
+        if (this.phanbo != null) {
+            LinearLayout pbRow = new LinearLayout(this);
+            pbRow.setOrientation(0);
+            pbRow.setPadding(dp(4), 0, dp(4), dp(2));
+            linearLayout.addView(pbRow, new LinearLayout.LayoutParams(-1, -2));
+            pbRow.addView(btn("📊 Theo dõi phân bổ", 0xFF7A2E8E, -1, new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    if (MainActivity.this.pbBusy) {
+                        MainActivity.this.say("Đang lấy phân bổ, vui lòng chờ");
+                        return;
+                    }
+                    MainActivity.this.run(MainActivity.this.phanbo);
                 }
             }), eq());
         }
@@ -1362,7 +1386,7 @@ public class MainActivity extends Activity {
             if (code.isEmpty() && !all.isEmpty() && !own && (!needApi || viaChung)) code = all;
             if (viaChung) code = all;
             if (code.isEmpty()) {
-                ask(own ? (id.equals("hscx") ? "Nhập mã đồng bộ Hồ sơ chờ xử lý (chỉ 1 lần)" : "Nhập mã truy cập Đồng bộ 03 thủ tục (chỉ 1 lần)") : "Nhập mã đồng bộ của " + x.optString("label") + " (chỉ 1 lần)", true, "", v -> {
+                ask(own ? (id.equals("phanbo") ? "Nhập mật khẩu đồng bộ Theo dõi phân bổ (chỉ 1 lần)" : id.equals("hscx") ? "Nhập mã đồng bộ Hồ sơ chờ xử lý (chỉ 1 lần)" : "Nhập mã truy cập Đồng bộ 03 thủ tục (chỉ 1 lần)") : "Nhập mã đồng bộ của " + x.optString("label") + " (chỉ 1 lần)", true, "", v -> {
                     sp.edit().putString("code_" + id, v).apply();
                     run(x);
                 });
@@ -1387,10 +1411,54 @@ public class MainActivity extends Activity {
             String bm = read(x.getString("file"));
             String js = PRE + MONOBS + "window.__dpMonth=" + JSONObject.quote(this.selMonth) + ";(()=>{try{localStorage.setItem(" + JSONObject.quote(key) + "," + JSONObject.quote(code) + ")}catch(e){}\n"
                     + bm + "\n(" + fn + ")(" + argJs + ")})();void 0";
+            if (id.equals("phanbo")) {
+                /* xóa hộp tiến độ phân bổ của lần trước để không đọc nhầm kết quả cũ */
+                web.evaluateJavascript("document.querySelectorAll('div').forEach(d=>{if(d.style&&d.style.position==='fixed'&&d.style.top==='14px'&&/phân bổ|Mật khẩu đồng bộ/i.test(d.textContent))d.remove()});void 0", null);
+            }
             web.evaluateJavascript(js, null);
+            if (id.equals("phanbo")) {
+                watchPhanBo();
+            }
         } catch (Exception e) {
             say("⚠ Lỗi: " + e.getMessage());
         }
+    }
+
+    /* Giữ màn hình sáng trong lúc lấy phân bổ; xong hoặc lỗi thì trả lại. Sai mật khẩu thì xóa mã đã lưu để lần sau hỏi lại. */
+    void watchPhanBo() {
+        this.pbBusy = true;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        final Handler h = new Handler();
+        final long t0 = System.currentTimeMillis();
+        h.postDelayed(new Runnable() {
+            int lost = 0;
+
+            @Override
+            public void run() {
+                final Runnable self = this;
+                MainActivity.this.web.evaluateJavascript("(()=>{const b=[...document.querySelectorAll('div')].find(d=>d.style&&d.style.position==='fixed'&&/phân bổ|Mật khẩu đồng bộ|Đang gửi [0-9]+ đơn vị|gqtthc|Apps Script|đơn vị nào/i.test(d.textContent)&&d.id!=='__dpPan');return b?b.textContent.slice(0,200):''})()", new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        String t = "";
+                        try {
+                            t = String.valueOf(new JSONTokener(v).nextValue());
+                        } catch (Exception unused) {
+                        }
+                        lost = t.isEmpty() ? lost + 1 : 0;
+                        boolean done = t.startsWith("✅") || t.startsWith("✕");
+                        if (t.startsWith("✕") && t.contains("Mật khẩu đồng bộ không đúng")) {
+                            MainActivity.this.sp.edit().remove("code_phanbo").apply();
+                        }
+                        if (done || lost >= 20 || System.currentTimeMillis() - t0 > 1800000L) {
+                            MainActivity.this.pbBusy = false;
+                            MainActivity.this.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        } else {
+                            h.postDelayed(self, 3000L);
+                        }
+                    }
+                });
+            }
+        }, 3000L);
     }
 
     /* renamed from: lambda$run$27$vn-laocai-dp-MainActivity, reason: not valid java name */
