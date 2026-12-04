@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
                     lastH.postDelayed(this, 4000L);
                 }
             }, 4000L);
-            linearLayout3.addView(btn("🔄 Đồng bộ 03 thủ tục", 0xFFD81B60, -1, new View.OnClickListener() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda12
+            linearLayout3.addView(btn("🔄 Đồng bộ 03", 0xFFD81B60, -1, new View.OnClickListener() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda12
                 @Override // android.view.View.OnClickListener
                 public final void onClick(View view) {
                     MainActivity.this.m10lambda$onCreate$7$vnlaocaidpMainActivity(view);
