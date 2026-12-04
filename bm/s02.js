@@ -1,4 +1,4 @@
-/* Nút "Sổ S02": đọc sổ S02 (report/s02/danh-sach) của 103 đơn vị và mọi đảng bộ cấp dưới, cộng theo đơn vị
+/* Nút "Sổ S05": đọc báo cáo S02 của gqtthc (report/s02/danh-sach) của 103 đơn vị và mọi đảng bộ cấp dưới, cộng theo đơn vị
    → Apps Script "Input DangPhi" (type s02, tab S02) → sổ S05/ĐP trên trang tthc. Chỉ đọc gqtthc, không sửa gì.
    S02 mỗi lần chỉ trả chi bộ trực thuộc trực tiếp của một tổ chức, nên phải cộng thêm các đảng bộ cấp dưới.
    Thiếu bất kỳ tổ chức nào thì KHÔNG gửi (tránh số cộng thiếu). Quý lấy theo ô "Tháng" của app. */
@@ -89,11 +89,11 @@ try {
           s.chiBo++;
         });
         done++;
-        if (done % 5 === 0) say('Đang đọc sổ S02 quý ' + q + '/' + y + ': ' + done + '/' + jobs.length + ' lượt…');
+        if (done % 5 === 0) say('Đang lấy số S05 quý ' + q + '/' + y + ': ' + done + '/' + jobs.length + ' lượt…');
       } catch (e) { err = err || new Error((job.o.name || job.o.id) + ': ' + e.message); }
     }
   };
-  say('Đang đọc sổ S02 quý ' + q + '/' + y + ' của ' + list.length + ' tổ chức đảng…');
+  say('Đang lấy số S05 quý ' + q + '/' + y + ' của ' + list.length + ' tổ chức đảng…');
   await Promise.all([worker(), worker(), worker()]);
   if (err) throw err;
   if (done < jobs.length) { box.remove(); return; }
@@ -126,9 +126,9 @@ try {
       s.src = API + '?action=s02_status&callback=' + cb + '&_=' + Date.now(); document.head.appendChild(s);
     });
   }
-  if (!ok) throw new Error('Đã gửi nhưng chưa xác nhận được việc lưu (Apps Script chưa cập nhật bản có sổ S02?).');
+  if (!ok) throw new Error('Đã gửi nhưng chưa xác nhận được việc lưu (Apps Script chưa cập nhật bản mới?).');
   try { localStorage.setItem('pb.token', pw); } catch (e) {}
-  say('✅ Đã lưu sổ S02 quý ' + q + '/' + y + ': ' + out.length + ' đơn vị, đã thu ' + total(3).toLocaleString('vi-VN') + 'đ, lúc ' + ok.updatedAtText, 'ok');
+  say('✅ Đã lưu số S05 quý ' + q + '/' + y + ': ' + out.length + ' đơn vị, đã thu ' + total(3).toLocaleString('vi-VN') + 'đ, lúc ' + ok.updatedAtText, 'ok');
 } catch (e) {
   say('✕ ' + String(e && e.message || e), 'bad');
 }
