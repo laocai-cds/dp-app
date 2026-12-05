@@ -611,8 +611,14 @@ function trackAutoFails(res){try{
 async function runBatchMain(ids,label,opts){
   ids=[...ids].sort((a,b)=>(a==='tthc')-(b==='tthc')); /* xã chậm/hay lỗi (cấp tỉnh) chạy sau cùng */
   const now=new Date(),month=(opts&&opts.month)||(now.getFullYear()+'-'+(now.getMonth()+1));const res=[];
-  /* tải lại trang để làm mới phiên, kiểm tra còn đăng nhập */
-  try{await new Promise(r=>{view.webContents.once('did-finish-load',r);view.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,2500))}catch(e){}
+  /* lượt tự động / theo giờ hẹn chạy ở cửa sổ ẩn, không đụng khung gqtthc người dùng đang thao tác */
+  const bg=/^(🔁|⏰)/.test(label);
+  /* tải lại khung gqtthc để làm mới phiên: luôn với lượt bấm tay; lượt chạy ẩn chỉ khi khung không còn ở gqtthc (trang lỗi…) hoặc token đã quá hạn, và không phải đang ở trang đăng nhập VNeID */
+  let reload=true;
+  if(bg){try{const u=view.webContents.getURL(),o=u?new URL(u).origin:'';
+    if(o===VNEID_ORIGIN)reload=false;
+    else if(o==='https://gqtthc.dcs.vn'){const exp=await view.webContents.executeJavaScript(EXPJS);reload=!!exp&&exp*1000<=Date.now()}}catch(_){}}
+  if(reload){try{await new Promise(r=>{view.webContents.once('did-finish-load',r);view.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,2500))}catch(e){}}
   let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(e){}
   if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng';say(t);log(t);if(/^🔁/.test(label))recAutoDp(false,'chưa đăng nhập gqtthc');notify('ĐỒNG BỘ DVC LÀO CAI — hết phiên đăng nhập','gqtthc đã hết phiên. Hãy mở ứng dụng và đăng nhập lại để lần chạy sau lấy được dữ liệu.');hookPost('⚠ '+t);try{win.show()}catch(_){}return false}
   /* lượt tự động: bỏ qua xã không đổi (S02) */
@@ -633,14 +639,23 @@ async function runBatchMain(ids,label,opts){
   if(rm.mode==='par'&&ids.length>1){
     const out=await runPool(ids,month,rm.conc,(d,t,l)=>say(label+' ('+d+'/'+t+') song song · '+l));
     ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id);if(x)res.push(fmtRes(x.label,out[id]))});
-  }else
+  }else{
+  let w=null;
+  try{
+  if(bg&&ids.length)w=await openWorker();
   for(let i=0;i<ids.length;i++){
     const id=ids[i],x=cfg.xa.find(v=>v.id===id);if(!x)continue;
     say(label+' ('+(i+1)+'/'+ids.length+') '+x.label+'…');
-    const r=await runWaitCore(id,month);
+    let r;
+    if(!bg)r=await runWaitCore(id,month);
+    else if(!w)r={err:'không mở được cửa sổ chạy ẩn (chưa đăng nhập gqtthc?)'};
+    else{r=await runWaitCore(id,month,null,null,w.webContents,true);
+      if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))){lightOff();log('Cửa sổ nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);r=await runWaitCore(id,month,null,null,w.webContents,true)}}
     if(r.need){res.push('⚠ '+x.label+' (chưa có mã)');continue}
     if(r.err){res.push('✕ '+x.label+': '+r.err);continue}
     if(r.result==='done')res.push('✅ '+x.label);else if(r.result==='stop'){res.push('■ '+x.label+' dừng');break}else if(r.result==='cancel'){res.push('↷ '+x.label+' bị gián đoạn (đã bỏ qua, chạy tiếp xã sau)')}else res.push('✕ '+x.label+': '+String(r.msg||'lỗi').slice(0,60));
+  }
+  }finally{if(w){try{w.destroy()}catch(_){}}}
   }
   if(fpState){try{ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id);if(x&&fpNow[id]&&res.includes('✅ '+x.label))fpState[id]={fp:fpNow[id],full:Date.now()}});writeFp(fpState)}catch(e){}}
   if(skippedN)res.push('⏭ '+skippedN+' xã không đổi');
