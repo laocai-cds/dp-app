@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Tài khoản VNeID</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px 18px;font:14px system-ui,sans-serif;color:#12315f;background:#fff}
+h1{font-size:16px;margin:0 0 8px}p{margin:0 0 10px;font-size:12.5px;line-height:1.45}
+label{display:block;font-weight:700;margin:8px 0 3px}input[type=text],input[type=password]{width:100%;padding:8px 10px;font:15px system-ui;border:1px solid #9db1d1;border-radius:6px}
+.w{background:#fff4d6;border:1px solid #e0b44c;border-radius:6px;padding:8px 10px;margin-top:10px}
+#st{font-weight:700;min-height:18px;margin-top:10px}
+.b{display:flex;gap:8px;margin-top:8px}button{flex:1;border:0;border-radius:6px;padding:9px;font:700 13px system-ui;cursor:pointer;color:#fff;background:#0f8a3c}#del{background:#b3121f}#x{background:#5a6b85}
+</style>
+<h1>🔐 Tài khoản VNeID trên máy này</h1>
+<p>Ứng dụng chỉ <b>điền sẵn</b> vào trang đăng nhập VNeID (sso.dancuquocgia.gov.vn). Bạn vẫn tự bấm Đăng nhập và nhập mã xác thực nếu được hỏi.</p>
+<form id="f" autocomplete="off">
+<label for="u">Số định danh / tên đăng nhập</label><input id="u" type="text" spellcheck="false">
+<label for="p">Mật khẩu</label><input id="p" type="password">
+<label style="font-weight:400;font-size:12.5px"><input id="show" type="checkbox"> Hiện mật khẩu</label>
+<div class="w">Mật khẩu được mã hoá bằng Windows và chỉ lưu trên máy này. Ai dùng được tài khoản Windows này đều đăng nhập được VNeID của bạn: <b>không lưu trên máy dùng chung</b>.</div>
+<div id="st"></div>
+<div class="b"><button id="save" type="submit">Lưu</button><button id="del" type="button">Xoá đã lưu</button><button id="x" type="button">Đóng</button></div>
+</form>
+<script>
+const $=i=>document.getElementById(i);
+const paint=s=>{$('st').textContent=!s.ok?'⚠ Máy này không mã hoá được nên không cho lưu.':s.saved?'✅ Đang lưu tài khoản …'+s.tail:'Chưa lưu tài khoản nào.';$('del').disabled=!s.saved;$('save').disabled=!s.ok};
+vn.status().then(paint);
+$('show').onchange=()=>{$('p').type=$('show').checked?'text':'password'};
+$('f').onsubmit=async e=>{e.preventDefault();const u=$('u').value.trim(),p=$('p').value;if(!u||!p){$('st').textContent='Nhập đủ tên đăng nhập và mật khẩu.';return}
+  const s=await vn.save(u,p);$('u').value='';$('p').value='';paint(s)};
+$('del').onclick=async()=>{paint(await vn.del())};
+$('x').onclick=()=>vn.close();
+</script>

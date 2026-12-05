@@ -188,7 +188,42 @@ function createWindow(){
   view.webContents.on('did-fail-load',(e,c,d)=>{if(c!==-3)win.webContents.send('status','Không mở được trang: '+d)});
 }
 ipcMain.handle('init',()=>({ver:app.getVersion(),admin:!cfg.only,title:cfg.title,xa:xaList().filter(x=>!x.own).map(x=>({id:x.id,label:x.label,has:!!readCodes()[x.id],extra:!!x.extra})),solo:xaList().filter(x=>x.own).map(x=>({id:x.id,label:x.label}))}));
-ipcMain.handle('nav',async(e,a)=>{if(a==='home')view.webContents.loadURL(cfg.home);else if(a==='reload')view.webContents.reload();else if(a==='incognito'){try{const s=view.webContents.session;await s.clearStorageData();await s.clearCache();try{win.webContents.send('sess',null)}catch(_){}try{win.webContents.send('status','🕶 Đã xóa phiên gqtthc trên máy này — hãy đăng nhập VNeID lại')}catch(_){}view.webContents.loadURL(cfg.home)}catch(err){try{win.webContents.send('status','⚠ Không xóa được phiên: '+String(err&&err.message||err))}catch(_){}}}});
+ipcMain.handle('nav',async(e,a)=>{if(a==='home')view.webContents.loadURL(cfg.home);else if(a==='reload')view.webContents.reload();else if(a==='incognito'){try{const s=view.webContents.session;await s.clearStorageData();await s.clearCache();delVneid();try{win.webContents.send('sess',null)}catch(_){}try{win.webContents.send('status','🕶 Đã xóa phiên gqtthc và tài khoản VNeID đã lưu trên máy này — hãy đăng nhập VNeID lại')}catch(_){}view.webContents.loadURL(cfg.home)}catch(err){try{win.webContents.send('status','⚠ Không xóa được phiên: '+String(err&&err.message||err))}catch(_){}}}});
+/* ===== Tài khoản VNeID: người dùng tự nhập, mã hoá bằng Windows (safeStorage), chỉ điền sẵn vào đúng trang đăng nhập VNeID.
+   Không ghi nhật ký, không gửi đi đâu, không tự bấm Đăng nhập, không điền ở cửa sổ chạy ngầm. ===== */
+const VNEID_ORIGIN='https://sso.dancuquocgia.gov.vn';
+const vneidFile=()=>path.join(app.getPath('userData'),'vneid.json');
+const readVneid=()=>{try{if(!encOk())return null;const j=JSON.parse(fs.readFileSync(vneidFile(),'utf8'));const o=JSON.parse(safeStorage.decryptString(Buffer.from(j.enc,'base64')));return o&&o.u&&o.p?o:null}catch(_){return null}};
+const delVneid=()=>{try{fs.unlinkSync(vneidFile())}catch(_){}};
+const vneidStatus=()=>{const o=readVneid();return{ok:encOk(),saved:!!o,tail:o?o.u.slice(-3):''}};
+const VNFILL="function(o,u,p){if(location.origin!==o)return 0;"+
+ "const vis=e=>e.getClientRects().length>0&&!e.disabled&&!e.readOnly;"+
+ "const all=[...document.querySelectorAll('input')].filter(vis),pw=all.filter(e=>e.type==='password');"+
+ "if(pw.length!==1)return 0;const pass=pw[0];if(pass.dataset.dpFilled)return 2;"+
+ "const user=all.slice(0,all.indexOf(pass)).filter(e=>/^(text|tel|number|email)$/.test(e.type)).pop();if(!user)return 0;"+
+ "const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};"+
+ "if(!user.value)set(user,u);if(user.value!==u||pass.value)return 0;set(pass,p);pass.dataset.dpFilled='1';return 1}";
+let vnBusy=false;
+async function vneidFill(){
+  if(vnBusy)return;vnBusy=true;
+  try{
+    if(!view||new URL(view.webContents.getURL()).origin!==VNEID_ORIGIN)return;
+    const o=readVneid();if(!o)return;
+    const code='('+VNFILL+')('+[VNEID_ORIGIN,o.u,o.p].map(x=>JSON.stringify(x)).join(',')+')';
+    if(await view.webContents.executeJavaScriptInIsolatedWorld(991,[{code}])===1){log('VNeID: đã điền sẵn tài khoản vào trang đăng nhập');try{win.webContents.send('status','🔐 Đã điền sẵn tài khoản VNeID — bạn bấm Đăng nhập')}catch(_){}}
+  }catch(_){}finally{vnBusy=false}
+}
+setInterval(vneidFill,1500);
+let vnWin=null;
+const fromVn=e=>!!vnWin&&!vnWin.isDestroyed()&&e.sender===vnWin.webContents;
+ipcMain.handle('vneid:open',()=>{if(vnWin&&!vnWin.isDestroyed()){vnWin.focus();return}
+  vnWin=new BrowserWindow({width:470,height:520,parent:win,modal:true,resizable:false,minimizable:false,autoHideMenuBar:true,title:'Tài khoản VNeID',icon:path.join(__dirname,'build','icon.png'),webPreferences:{preload:path.join(__dirname,'preload-vneid.js'),contextIsolation:true,sandbox:true}});
+  vnWin.on('closed',()=>{vnWin=null});vnWin.loadFile('vneid.html')});
+ipcMain.handle('vneid:status',e=>fromVn(e)?vneidStatus():null);
+ipcMain.handle('vneid:save',(e,d)=>{if(!fromVn(e))return null;const u=String(d&&d.u||'').trim(),p=String(d&&d.p||'');
+  if(u&&p&&encOk()){fs.writeFileSync(vneidFile(),JSON.stringify({enc:safeStorage.encryptString(JSON.stringify({u,p})).toString('base64')}));log('VNeID: đã lưu tài khoản (mã hoá) trên máy này')}
+  return vneidStatus()});
+ipcMain.handle('vneid:del',e=>{if(!fromVn(e))return null;delVneid();log('VNeID: đã xoá tài khoản đã lưu');return vneidStatus()});
 ipcMain.handle('reset',(e,id)=>{const c=readCodes();delete c[id];writeCodes(c);return true});
 let _chOk=null,_chAt=0,_chT=false;
 async function chungOk(){

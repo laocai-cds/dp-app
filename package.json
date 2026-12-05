@@ -29,6 +29,8 @@
       "main.js",
       "preload.js",
       "preload-pop.js",
+      "preload-vneid.js",
+      "vneid.html",
       "toolbar.html",
       "xapop.html",
       "huong-dan.html",
