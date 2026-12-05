@@ -451,8 +451,8 @@ async function keepAlive(manual){
     else{const left=r.exp?r.exp*1000-Date.now():0;
       text='Phiên gqtthc: '+(r.exp?(left>0?'token còn '+(left>=3600e3?Math.floor(left/3600e3)+' giờ ':'')+Math.round((left%3600e3)/60000)+' phút':'token đã quá hạn'):'không rõ hạn')+' · không hoạt động còn '+(r.i1?Math.max(0,Math.round((r.i1-Date.now())/60000)):'?')+' phút · giữ phiên lúc '+hm+(r.s>=500||r.s<0?' (API '+(r.s<0?'không phản hồi':r.s)+')':'');
       if(r.exp&&left>0&&left<30*60e3&&Date.now()-lastExpWarn>3*3600e3){lastExpWarn=Date.now();notify('Phiên gqtthc sắp hết hạn','Còn dưới 30 phút. Hãy đăng nhập lại trong ứng dụng để lượt tự động không bị hụt.')}}
-    /* token truy cập chỉ sống 1 giờ: sắp hết (<5 phút) thì tải lại trang gqtthc để trang tự dùng refresh_token (24 giờ) xin token mới — chỉ khi không đang chạy lấy số liệu */
-    if(r&&r.exp&&r.exp*1000-Date.now()<5*60e3&&!manual&&!schedBusy&&Date.now()-lastActive>180000&&Date.now()-lastReload>15*60e3){
+    /* token truy cập chỉ sống 1 giờ; trang tự đổi lúc còn ~5 phút. Nếu còn <3,5 phút vẫn chưa đổi thì tải lại trang gqtthc để trang dùng refresh_token (24 giờ) xin token mới — chỉ khi không đang chạy lấy số liệu */
+    if(r&&r.exp&&r.exp*1000-Date.now()<QUIET_TO&&!manual&&!schedBusy&&Date.now()-lastActive>180000&&Date.now()-lastReload>15*60e3){
       lastReload=Date.now();log('Giữ phiên: token sắp hết hạn → tải lại trang gqtthc để làm mới token');
       try{await new Promise(z=>{view.webContents.once('did-finish-load',z);view.webContents.reload();setTimeout(z,20000)})}catch(_){}
       setTimeout(()=>keepAlive(true),6000)}
@@ -471,7 +471,30 @@ let _rcT=null;function recheckSoon(){clearTimeout(_rcT);_rcT=setTimeout(()=>{if(
 setInterval(()=>{if(sessInfo.bad)keepAlive(true)},20e3); /* đang báo đỏ thì cứ 20 giây thử lại */
 ipcMain.handle('keep:get',()=>({on:readKeep().on,info:sessInfo}));
 ipcMain.handle('keep:set',async(e,on)=>{fs.writeFileSync(keepFile(),JSON.stringify({on:!!on}));if(on)keepAlive(true);return true});
-try{session.fromPartition('persist:gqtthc').webRequest.onCompleted({urls:['*://*.dcs.vn/*']},d=>{try{const u=new URL(d.url);if(/token|refresh|logout|signout|oauth|connect\/|sso/i.test(u.pathname)&&d.method!=='OPTIONS'){log('Phiên: '+d.method+' '+u.host+u.pathname.slice(0,60)+' → HTTP '+d.statusCode)}}catch(_){}})}catch(_){}
+/* ghi lại yêu cầu đăng nhập / đổi token của gqtthc (chỉ phương thức, đường dẫn, mã trả về). Phải gọi SAU khi app sẵn sàng. Đoạn dài có số trong đường dẫn được che. */
+function watchToken(){try{
+  const wr=session.fromPartition('persist:gqtthc').webRequest,f={urls:['*://*.dcs.vn/*']};
+  const note=(d,kq)=>{try{const u=new URL(d.url);if(d.method==='OPTIONS'||!/token|refresh|logout|signout|oauth|auth|login|connect\/|sso/i.test(u.pathname))return;
+    const path=u.pathname.split('/').map(x=>x.length>24&&/\d/.test(x)?'…':x).join('/').slice(0,80);log('Phiên: '+d.method+' '+u.host+path+' → '+kq)}catch(_){}};
+  wr.onCompleted(f,d=>note(d,'HTTP '+d.statusCode));
+  wr.onErrorOccurred(f,d=>note(d,'LỖI '+d.error));
+}catch(e){log('Phiên: không bật được ghi nhật ký đổi token: '+(e&&e.message||e))}}
+/* gqtthc tự đổi token khoảng 5 phút trước khi hết hạn. Quanh lúc đó không khởi động lượt tự động (không tải lại trang, không mở thêm cửa sổ gqtthc).
+   Chừa trước 3,5 phút cho lượt đang chạy kịp xong; đổi xong thì hạn mới còn ~60 phút nên chạy lại ngay; đổi không được thì còn 3,5 phút cũng mở lại. */
+const QUIET_FROM=8.5*60e3,QUIET_TO=3.5*60e3;
+const EXPJS="(()=>{try{const tk=localStorage.getItem('token');return tk?JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0:0}catch(e){return 0}})()";
+let quietLogged=0;
+async function tokenSwitching(){
+  try{
+    if(!view||!/^https:\/\/gqtthc\.dcs\.vn\//.test(view.webContents.getURL()))return false;
+    const exp=await view.webContents.executeJavaScript(EXPJS);
+    const left=exp?exp*1000-Date.now():0;
+    if(!(left>QUIET_TO&&left<=QUIET_FROM))return false;
+    if(quietLogged!==exp){quietLogged=exp;log('Giữ phiên: tạm hoãn lượt tự động vài phút để gqtthc đổi token (token cũ hết hạn lúc '+new Date(exp*1000).toLocaleTimeString('vi-VN')+')')}
+    return true;
+  }catch(_){return false}
+}
+async function tickGate(){if(await tokenSwitching())return;tickSched()}
 setTimeout(()=>keepAlive(),60e3);setInterval(()=>keepAlive(),10*60e3);
 /* gần hết hạn token (<12 phút): kiểm tra dày hơn (3 phút) để phát hiện sớm việc làm mới token thất bại */
 setInterval(()=>{if(lastExpSeen&&lastExpSeen*1000-Date.now()<12*60e3&&lastExpSeen*1000-Date.now()>-10*60e3)keepAlive()},3*60e3);
@@ -825,6 +848,6 @@ function fixShortcuts(){
 }
 function reportUpdLog(){try{const f=path.join(os.tmpdir(),'dp-update.log');if(!fs.existsSync(f))return;const t=fs.readFileSync(f,'utf8');fs.unlinkSync(f);log('Nhật ký cập nhật: '+t.replace(/\r?\n/g,' | ').slice(0,500));if(/THAT BAI/.test(t))setTimeout(()=>say('⚠ Cập nhật lần trước KHÔNG chép được file mới ('+(t.split('\n').filter(x=>/lan /.test(x)).pop()||'').slice(0,120)+'). Hãy cài đè bằng DongBo-DVCLaoCai-Setup.exe.'),3000)}catch(_){}}
 if(!app.requestSingleInstanceLock()){app.quit()}else{app.on('second-instance',()=>showWin());
-app.whenReady().then(()=>{createWindow();announceUpdated();reportUpdLog();fixShortcuts();applySched();setInterval(tickSched,30000);armUpd();win.webContents.on('did-finish-load',()=>setTimeout(checkUpdate,1500))});
+app.whenReady().then(()=>{createWindow();announceUpdated();reportUpdLog();fixShortcuts();applySched();watchToken();setInterval(tickGate,30000);armUpd();win.webContents.on('did-finish-load',()=>setTimeout(checkUpdate,1500))});
 app.on('window-all-closed',()=>app.quit());
 }
