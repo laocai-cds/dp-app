@@ -167,6 +167,24 @@ ipcMain.handle('pop:open',(e,o)=>{
 ipcMain.on('pop:change',(e,ids)=>{try{win.webContents.send('pop:sel',ids)}catch(_){}});
 ipcMain.on('pop:run',(e,id)=>{popClose();try{win.webContents.send('pop:run',id)}catch(_){}});
 ipcMain.on('pop:close',()=>popClose());
+/* ===== Thu phóng khung gqtthc: 50%–200%, nhớ mức đã chọn. Nút trên thanh trên, hoặc Ctrl + / Ctrl − / Ctrl 0 / Ctrl + lăn chuột trong khung ===== */
+const ZOOMS=[50,60,67,75,80,90,100,110,125,150,175,200];
+const zoomFile=()=>path.join(app.getPath('userData'),'thu-phong.json');
+const readZoom=()=>{try{const p=+JSON.parse(fs.readFileSync(zoomFile(),'utf8')).pct;return ZOOMS.includes(p)?p:100}catch(_){return 100}};
+const applyZoom=()=>{try{view.webContents.setZoomFactor(readZoom()/100)}catch(_){}};
+/* d: 1 phóng to, -1 thu nhỏ, 0 về 100% */
+function stepZoom(d){
+  const i=ZOOMS.indexOf(readZoom()),p=d===0?100:ZOOMS[Math.max(0,Math.min(ZOOMS.length-1,i+(d>0?1:-1)))];
+  try{fs.writeFileSync(zoomFile(),JSON.stringify({pct:p}))}catch(_){}
+  applyZoom();try{win.webContents.send('zoom',p)}catch(_){}
+  return p}
+function watchZoom(){const wc=view.webContents;
+  wc.on('did-finish-load',applyZoom);wc.on('did-navigate',applyZoom);
+  wc.on('zoom-changed',(e,dir)=>stepZoom(dir==='in'?1:-1));
+  wc.on('before-input-event',(e,i)=>{if(i.type!=='keyDown'||!(i.control||i.meta)||i.alt)return;
+    const d=i.key==='+'||i.key==='='?1:i.key==='-'||i.key==='_'?-1:i.key==='0'?0:null;if(d===null)return;e.preventDefault();stepZoom(d)})}
+ipcMain.handle('zoom:get',()=>readZoom());
+ipcMain.handle('zoom:step',(e,d)=>stepZoom(+d||0));
 function createWindow(){
   win=new BrowserWindow({width:1320,height:860,title:WIN_TITLE,icon:path.join(__dirname,'build','icon.png'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),backgroundThrottling:false}});
   win.setTitle(WIN_TITLE);win.on('close',e=>{try{const s=readSched();if(!quitting&&process.platform==='win32'){e.preventDefault();win.hide();setupTray();if(!trayTold){trayTold=true;notify('ĐỒNG BỘ DVC LÀO CAI','Ứng dụng vẫn chạy nền ở khay hệ thống (góc phải thanh tác vụ, bấm mũi tên ^ nếu không thấy). Bấm biểu tượng để mở lại hoặc chọn Thoát hẳn.')}}}catch(_){}});win.on('page-title-updated',e=>e.preventDefault());win.on('resize',()=>popClose());win.on('minimize',()=>popClose());
@@ -184,6 +202,7 @@ function createWindow(){
   view.webContents.on('console-message',(e,level,message)=>{const m=String((e&&e.message)||message||'');if(m.charAt(0)!=='\u0001'||m.indexOf('\u0001DPADD\u0001')!==0)return;
     ipcMain.emit('xa:add:internal',null,m.slice(7))});
   view.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\/[^/]*dcs\.vn\//.test(url))view.webContents.loadURL(url);else shell.openExternal(url);return{action:'deny'}});
+  watchZoom();
   view.webContents.loadURL(cfg.home);
   view.webContents.on('did-fail-load',(e,c,d)=>{if(c!==-3)win.webContents.send('status','Không mở được trang: '+d)});
 }
