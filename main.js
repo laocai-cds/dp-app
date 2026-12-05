@@ -369,6 +369,12 @@ function recRes(id,r){
   try{fs.writeFileSync(resFile(),JSON.stringify(RES))}catch(_){}
   try{win.webContents.send('res',RES)}catch(_){}
 }
+/* mốc lượt tự động lấy đảng phí (kể cả lượt bỏ qua hết vì số S02 không đổi) */
+function recAutoDp(ok,msg){
+  RES._autoDp={ok,t:Date.now(),msg:String(msg||'').replace(/\s+/g,' ').slice(0,140)};
+  try{fs.writeFileSync(resFile(),JSON.stringify(RES))}catch(_){}
+  try{win.webContents.send('res',RES)}catch(_){}
+}
 ipcMain.handle('res:get',()=>RES);
 const notify=(title,body)=>{try{if(Notification.isSupported())new Notification({title,body}).show()}catch(_){}};
 /* webhook báo kết quả (tùy chọn): POST JSON {text, content} — dùng được với Slack/Discord/Make/Zalo bot trung gian */
@@ -501,7 +507,7 @@ async function runAutoPar(id,label,month){
   if(batchStop&&!schedBusy&&!((id!=='dong03'&&busy03)||(id!=='phanbo'&&busyPb)||(id!=='hscx'&&busyHs)||(id!=='s02'&&busyS02)))batchStop=false; /* cờ Dừng còn sót từ lần bấm trước */
   try{
     w=await openWorker();
-    if(!w){res='✕ không mở được luồng (chưa đăng nhập gqtthc?)'}
+    if(!w){res='✕ không mở được luồng (chưa đăng nhập gqtthc?)';recRes(id,{err:'không mở được luồng (chưa đăng nhập gqtthc?)'})}
     else{const r=await runWaitCore(id,month,null,null,w.webContents,true);res=r.err?('✕ '+r.err):r.result==='done'?'✅ xong':(r.result==='fail'?('✕ '+String(r.msg||'').slice(0,160)):(r.need?'⚠ chưa có mã':String(r.result||'?')))}
   }catch(e){res='✕ '+(e&&e.message||e)}
   finally{if(w){try{w.destroy()}catch(_){}}}
@@ -550,7 +556,7 @@ async function runBatchMain(ids,label,opts){
   /* tải lại trang để làm mới phiên, kiểm tra còn đăng nhập */
   try{await new Promise(r=>{view.webContents.once('did-finish-load',r);view.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,2500))}catch(e){}
   let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(e){}
-  if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng';say(t);log(t);notify('ĐỒNG BỘ DVC LÀO CAI — hết phiên đăng nhập','gqtthc đã hết phiên. Hãy mở ứng dụng và đăng nhập lại để lần chạy sau lấy được dữ liệu.');hookPost('⚠ '+t);try{win.show()}catch(_){}return false}
+  if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng';say(t);log(t);if(/^🔁/.test(label))recAutoDp(false,'chưa đăng nhập gqtthc');notify('ĐỒNG BỘ DVC LÀO CAI — hết phiên đăng nhập','gqtthc đã hết phiên. Hãy mở ứng dụng và đăng nhập lại để lần chạy sau lấy được dữ liệu.');hookPost('⚠ '+t);try{win.show()}catch(_){}return false}
   /* lượt tự động: bỏ qua xã không đổi (S02) */
   let skippedN=0,fpNow={},fpState=null;
   if(opts&&opts.smart){
@@ -581,6 +587,7 @@ async function runBatchMain(ids,label,opts){
   if(fpState){try{ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id);if(x&&fpNow[id]&&res.includes('✅ '+x.label))fpState[id]={fp:fpNow[id],full:Date.now()}});writeFp(fpState)}catch(e){}}
   if(skippedN)res.push('⏭ '+skippedN+' xã không đổi');
   const t=label+' xong: '+res.join(' · ');say(t);log(t);
+  if(/^🔁/.test(label))recAutoDp(!res.some(s=>/^[✕⚠■↷]/.test(s)),res.join(' · '));
   { const okN=res.filter(s=>s.startsWith('✅')).length+skippedN,bad=res.filter(s=>!s.startsWith('✅')&&!s.startsWith('⏭'));
     {const dd=new Date(),q=n=>String(n).padStart(2,'0');tipSet(label+' xong '+q(dd.getHours())+':'+q(dd.getMinutes())+' · '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công'+(bad.length?' · '+bad.length+' lỗi':''))}
     if(/^🔁/.test(label))trackAutoFails(res);else notify('ĐỒNG BỘ DVC LÀO CAI — '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công',bad.length?('Chưa xong: '+bad.join(' · ').slice(0,200)):'Tất cả đơn vị đã đồng bộ.');hookPost(t.slice(0,900)) }
