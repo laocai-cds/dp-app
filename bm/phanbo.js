@@ -36,6 +36,7 @@ try {
   var ROOT = 2122408;
   say('Đang lấy phân bổ đảng phí kỳ ' + ky + ' (cả đơn vị con)…');
   var kids = {}, order = [], queue = [{ id: ROOT, lv: 0 }], active = 0, done = 0, err = null;
+  var later = [], need = null, left = 0, fails = 0; /* later: đơn vị cha không phát sinh tiền, chỉ dò khi còn đơn vị thiếu chưa rõ chỗ */
   var money = function (x) { return Math.round(Number(x) || 0); };
   /* Đơn vị chưa có tài khoản ngân hàng / chưa xác nhận tỉ lệ phân bổ (màn "Thống kê tài khoản ngân hàng đã khai báo").
      Chỉ giữ mã, tên đơn vị; không lấy tên, CCCD người cập nhật hay số tài khoản. Lỗi phần này không làm hỏng lượt phân bổ. */
@@ -74,6 +75,7 @@ try {
   var flagsP = getFlags().catch(function (e) { flagErr = String(e && e.message || e).slice(0, 90); return null; });
   var worker = async function () {
     while (!err) {
+      if (need && !left) return;
       var n = queue.shift();
       if (!n) { if (active === 0) return; await new Promise(function (z) { setTimeout(z, 250); }); continue; }
       active++;
@@ -84,28 +86,42 @@ try {
         kids[n.id].forEach(function (c) {
           var x = c.x, any = money(x.soTienThuNop) || money(x.soTienDaHoanVaChoHoan) || money(x.soTienDaPhanBo) || money(x.soTienChuaPhanBo);
           c.keep = c.lv === 1 || !!any;
-          if (x.coCapCon && any) queue.push({ id: c.id, lv: c.lv });
+          if (need && need[c.id]) { delete need[c.id]; left--; }
+          if (x.coCapCon) (any || need ? queue : later).push({ id: c.id, lv: c.lv });
         });
-        done++; say('Đang lấy phân bổ đảng phí kỳ ' + ky + ' · đã đọc ' + done + ' đơn vị cha…');
-      } catch (e) { err = e; }
+        done++; say(need ? 'Đang dò đơn vị chưa có tài khoản ngân hàng · còn ' + left + ' đơn vị chưa rõ chỗ · đã đọc ' + done + ' đơn vị cha…' : 'Đang lấy phân bổ đảng phí kỳ ' + ky + ' · đã đọc ' + done + ' đơn vị cha…');
+      } catch (e) { if (need) fails++; else err = e; }
       active--;
     }
   };
-  await Promise.all(Array.from({ length: 12 }, function () { return worker(); }));
+  var crawl = function () { return Promise.all(Array.from({ length: 12 }, function () { return worker(); })); };
+  await crawl();
   if (err) throw err;
+  say('Đang lấy danh sách chưa có tài khoản ngân hàng, chưa xác nhận tỉ lệ…');
+  var F = await flagsP, seen = {};
+  /* đơn vị thiếu tài khoản chỉ có tên (không mã) và nằm dưới đơn vị không phát sinh tiền: dò tiếp cây đến khi tìm đủ */
+  if (F) {
+    var known = {}; Object.keys(kids).forEach(function (k) { kids[k].forEach(function (c) { known[c.id] = 1; }); });
+    var miss = Object.keys(F.info).filter(function (id) { return !F.info[id].code && !known[id] && !dead[id] && +id !== ROOT; });
+    if (miss.length && later.length) {
+      need = {}; miss.forEach(function (id) { need[id] = 1; }); left = miss.length;
+      queue = later; later = [];
+      await crawl();
+    }
+  }
   /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
   var rows = [], name = {};
   var fmt = function (n) { return money(n).toLocaleString('vi-VN'); };
-  say('Đang lấy danh sách chưa có tài khoản ngân hàng, chưa xác nhận tỉ lệ…');
-  var F = await flagsP, seen = {};
   var flagged = function (id) { return !!(F && (F.tk[id] || F.xn[id])); };
+  /* đơn vị không phát sinh tiền vẫn giữ nếu bên dưới có đơn vị cần báo, để còn đúng cây cha - con */
+  var below = function (id) { return (kids[id] || []).some(function (c) { return flagged(c.id) || below(c.id); }); };
   var status = function (id, base) {
     if (!F) return base;
     return base + ' · TK: ' + (F.tk[id] ? 'chưa có' : 'có') + ' · XN: ' + (F.xn[id] === 2 ? 'chưa' : F.xn[id] === 3 ? 'chờ' : 'đã');
   };
   var walk = function (pid) {
     (kids[pid] || []).forEach(function (c) {
-      if (!c.keep && !flagged(c.id)) return;
+      if (!c.keep && !flagged(c.id) && !below(c.id)) return;
       seen[c.id] = 1;
       var x = c.x; name[c.id] = x.tenDonVi;
       var rate = Number(x.tiLePhanBoHoanThanh) || 0;
@@ -148,7 +164,7 @@ try {
   if (!ok) throw new Error('Đã gửi nhưng chưa xác nhận được việc lưu (sai mật khẩu hoặc Apps Script chưa cập nhật bản có "phanbo_status").');
   try { localStorage.setItem('pb.token', pw); } catch (e) {}
   var c1 = rows.filter(function (r) { return r[0] === '1'; }).length;
-  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')'), 'ok');
+  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')'), 'ok');
 } catch (e) {
   say('✕ ' + String(e && e.message || e), 'bad');
 }
