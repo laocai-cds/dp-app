@@ -280,13 +280,13 @@ async function doRun(id,code,api,month,wc){
   try{await wc.executeJavaScript(js);return{ok:true}}catch(err){return{err:String(err&&err.message||err)}}
 }
 const BOXJS="(()=>{const b=[...document.querySelectorAll('div')].find(d=>d.style&&d.style.position==='fixed'&&d.style.top==='14px'&&d.style.right==='14px');return {t:b?b.textContent.replace(/✕\\s*$/,'').trim().slice(0,160):null,f:b?b.textContent.slice(0,1500):null,c:!!window.__dpCancelled}})()";
-let batchStop=false;
+let batchStop=false,stopSeq=0; /* stopSeq: đếm số lần bấm Dừng, để lượt đang chuẩn bị vẫn biết dù cờ batchStop bị đặt lại */
 ipcMain.handle('run',(e,{id,code,api})=>doRun(id,code,api,''));
 ipcMain.handle('code:all',(e,c)=>{const o=readCodes();if(c){o.__all=String(c).trim()}else delete o.__all;writeCodes(o);return !!o.__all});
 ipcMain.handle('code:get',()=>readCodes().__all||'');
 ipcMain.handle('code:set',(e,id,c)=>{if((id!=='dong03'&&id!=='hscx'&&id!=='phanbo'&&id!=='s02'&&id!=='b02')||!c)return{ok:false};const o=readCodes();o[id]=String(c).trim();writeCodes(o);return{ok:true}});
 ipcMain.handle('code:hasAll',()=>!!readCodes().__all);
-ipcMain.handle('stop',()=>{batchStop=true;return true});
+ipcMain.handle('stop',()=>{batchStop=true;stopSeq++;return true});
 ipcMain.handle('autoBusy',()=>!!(schedBusy||busy03||busyPb||busyHs||busyS02));
 /* chạy một xã ở chế độ lô: chờ tới khi có kết quả (✅ xong / ✕ lỗi / bị hủy) */
 let lastActive=0;
@@ -419,13 +419,13 @@ function recRes(id,r){
   else if(r.result==='fail'){ok=false;msg=r.msg||'lỗi'}else return;
   const now=Date.now(),prev=RES[id]||{},prevOk=prev.okT||(prev.ok?prev.t:0)||0;
   /* okT = lần chạy THÀNH CÔNG gần nhất (giữ nguyên khi lần sau bị lỗi/dừng) — bảng tình trạng lấy mốc này */
-  RES[id]={ok,t:now,okT:ok?now:prevOk,msg:String(msg).replace(/\s+/g,' ').slice(0,140)};
+  RES[id]={ok,stop:r.result==='stop',t:now,okT:ok?now:prevOk,msg:String(msg).replace(/\s+/g,' ').slice(0,140)};
   try{fs.writeFileSync(resFile(),JSON.stringify(RES))}catch(_){}
   try{win.webContents.send('res',RES)}catch(_){}
 }
 /* mốc lượt tự động lấy đảng phí (kể cả lượt bỏ qua hết vì số S02 không đổi) */
-function recAutoDp(ok,msg){
-  RES._autoDp={ok,t:Date.now(),msg:String(msg||'').replace(/\s+/g,' ').slice(0,140)};
+function recAutoDp(ok,msg,stop){
+  RES._autoDp={ok,stop:!!stop,t:Date.now(),msg:String(msg||'').replace(/\s+/g,' ').slice(0,140)};
   try{fs.writeFileSync(resFile(),JSON.stringify(RES))}catch(_){}
   try{win.webContents.send('res',RES)}catch(_){}
 }
@@ -628,6 +628,8 @@ function trackAutoFails(res){try{
   if(rec.length){notify('Đồng bộ đã phục hồi',rec.join(', ').slice(0,200));log('Đã phục hồi: '+rec.join(', '))}
 }catch(_){}}
 async function runBatchMain(ids,label,opts){
+  const seq=stopSeq,stopped=()=>stopSeq!==seq;
+  const quit=()=>{const t=label+': đã dừng theo yêu cầu';say('■ '+t);log(t);if(/^🔁/.test(label))recAutoDp(false,'đã dừng',true);return false};
   ids=[...ids].sort((a,b)=>(a==='tthc')-(b==='tthc')); /* xã chậm/hay lỗi (cấp tỉnh) chạy sau cùng */
   const now=new Date(),month=(opts&&opts.month)||(now.getFullYear()+'-'+(now.getMonth()+1));const res=[];
   /* lượt tự động / theo giờ hẹn chạy ở cửa sổ ẩn, không đụng khung gqtthc người dùng đang thao tác */
@@ -638,6 +640,7 @@ async function runBatchMain(ids,label,opts){
     if(o===VNEID_ORIGIN)reload=false;
     else if(o==='https://gqtthc.dcs.vn'){const exp=await view.webContents.executeJavaScript(EXPJS);reload=!!exp&&exp*1000<=Date.now()}}catch(_){}}
   if(reload){try{await new Promise(r=>{view.webContents.once('did-finish-load',r);view.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,2500))}catch(e){}}
+  if(stopped())return quit();
   let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(e){}
   if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng';say(t);log(t);if(/^🔁/.test(label))recAutoDp(false,'chưa đăng nhập gqtthc');notify('ĐỒNG BỘ DVC LÀO CAI — hết phiên đăng nhập','gqtthc đã hết phiên. Hãy mở ứng dụng và đăng nhập lại để lần chạy sau lấy được dữ liệu.');hookPost('⚠ '+t);try{win.show()}catch(_){}return false}
   /* lượt tự động: bỏ qua xã không đổi (S02) */
@@ -653,6 +656,7 @@ async function runBatchMain(ids,label,opts){
       ids=keep;
     }catch(e){log('Kiểm tra S02 lỗi, lấy đầy đủ tất cả: '+(e&&e.message||e))}
   }
+  if(stopped())return quit();
   batchStop=false;
   const rm=readRM();
   if(rm.mode==='par'&&ids.length>1){
@@ -664,6 +668,7 @@ async function runBatchMain(ids,label,opts){
   if(bg&&ids.length)w=await openWorker();
   for(let i=0;i<ids.length;i++){
     const id=ids[i],x=cfg.xa.find(v=>v.id===id);if(!x)continue;
+    if(stopped()){res.push('■ '+x.label+' dừng');break}
     say(label+' ('+(i+1)+'/'+ids.length+') '+x.label+'…');
     let r;
     if(!bg)r=await runWaitCore(id,month);
@@ -679,7 +684,7 @@ async function runBatchMain(ids,label,opts){
   if(fpState){try{ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id);if(x&&fpNow[id]&&res.includes('✅ '+x.label))fpState[id]={fp:fpNow[id],full:Date.now()}});writeFp(fpState)}catch(e){}}
   if(skippedN)res.push('⏭ '+skippedN+' xã không đổi');
   const t=label+' xong: '+res.join(' · ');say(t);log(t);
-  if(/^🔁/.test(label))recAutoDp(!res.some(s=>/^[✕⚠■↷]/.test(s)),res.join(' · '));
+  if(/^🔁/.test(label))recAutoDp(!res.some(s=>/^[✕⚠■↷]/.test(s))&&!stopped(),res.join(' · '),stopped()&&!res.some(s=>/^[✕⚠]/.test(s)));
   { const okN=res.filter(s=>s.startsWith('✅')).length+skippedN,bad=res.filter(s=>!s.startsWith('✅')&&!s.startsWith('⏭'));
     {const dd=new Date(),q=n=>String(n).padStart(2,'0');tipSet(label+' xong '+q(dd.getHours())+':'+q(dd.getMinutes())+' · '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công'+(bad.length?' · '+bad.length+' lỗi':''))}
     if(/^🔁/.test(label))trackAutoFails(res);else notify('ĐỒNG BỘ DVC LÀO CAI — '+okN+'/'+(res.length-(skippedN?1:0)+skippedN)+' thành công',bad.length?('Chưa xong: '+bad.join(' · ').slice(0,200)):'Tất cả đơn vị đã đồng bộ.');hookPost(t.slice(0,900)) }
@@ -735,7 +740,9 @@ function tickSched(){
       busyS02=true;
       (async()=>{let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}
         if(!tok)return;const sc=readSched();sc.lastS02Try=Date.now();writeSched(sc);s.lastS02Try=sc.lastS02Try;
+        const seq=stopSeq;
         try{await runAutoPar('b02','🗓 Biểu B02 hằng ngày',null)}catch(_){}
+        if(stopSeq!==seq){log('Sổ S05 hằng ngày: bỏ qua vì đã bấm Dừng');return}
         await runAutoPar('s02','🗓 Sổ S05 hằng ngày',null)})().catch(()=>{}).finally(()=>{busyS02=false})}}
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
