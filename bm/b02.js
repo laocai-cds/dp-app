@@ -2,7 +2,7 @@
    (type b02, tab B02) → biểu B02/ĐP trên trang tthc. Chỉ đọc gqtthc, không sửa gì. Quý lấy theo ô "Tháng" của app. */
 async function runB02(API) {
 var box = document.createElement('div');
-box.style.cssText = 'position:fixed;top:14px;right:14px;z-index:2147483647;max-width:360px;background:#12315f;color:#fff;padding:12px 14px;border-radius:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35);white-space:pre-wrap';
+box.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;z-index:2147483647;max-width:360px;background:#12315f;color:#fff;padding:12px 14px;border-radius:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35);white-space:pre-wrap';
 document.body.appendChild(box);
 var say = function (t, kind) { box.textContent = t; box.style.background = kind === 'bad' ? '#a3231b' : kind === 'ok' ? '#0f8a3c' : '#12315f'; };
 try {
