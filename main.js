@@ -719,7 +719,6 @@ async function reconcileS02(label){
   return head;
 }
 ipcMain.handle('reconcile',async()=>reconcileS02('Đối chiếu S02'));
-const pbMonthList=s=>{const a=(Array.isArray(s.everyPbMonths)?s.everyPbMonths:[]).filter(v=>v==='cur'||/^\d{4}-\d{1,2}$/.test(v));if(a.length)return a;return[/^\d{4}-\d{1,2}$/.test(s.everyPbMonth||'')?s.everyPbMonth:'cur']};
 function tickSched(){
   const s=readSched();
   /* tự động Đồng bộ 03 thủ tục (tháng hiện tại): cứ mỗi N phút */
@@ -729,9 +728,7 @@ function tickSched(){
   /* tự động Theo dõi phân bổ đảng phí (tháng hiện tại): cứ mỗi N phút */
   if(s.everyPbOn&&!busyPb&&Date.now()-(s.lastEveryPb||0)>=Math.max(10,+s.everyPbMins||180)*60000){
     s.lastEveryPb=Date.now();writeSched(s);busyPb=true;
-    /* 1.1.222: chạy lần lượt từng tháng đã tích (không song song); bấm Dừng thì bỏ các tháng còn lại */
-    const pbMs=pbMonthList(s),sq0=stopSeq;
-    (async()=>{for(let i=0;i<pbMs.length;i++){if(stopSeq!==sq0)break;const mo=pbMs[i];await runAutoPar('phanbo','🔁 Tự động phân bổ'+(pbMs.length>1?' ['+(i+1)+'/'+pbMs.length+'] '+(mo==='cur'?'tháng hiện tại':mo.replace(/^(\d{4})-(\d+)$/,'$2/$1')):''),mo==='cur'?null:mo)}})().catch(()=>{}).finally(()=>{busyPb=false})}
+    runAutoPar('phanbo','🔁 Tự động phân bổ',/^\d{4}-\d{1,2}$/.test(s.everyPbMonth||'')?s.everyPbMonth:null).catch(()=>{}).finally(()=>{busyPb=false})}
   /* tự động Hồ sơ chờ xử lý: cứ mỗi N phút (không phụ thuộc tháng) */
   if(s.everyHsOn&&!busyHs&&Date.now()-(s.lastEveryHs||0)>=Math.max(10,+s.everyHsMins||60)*60000){
     s.lastEveryHs=Date.now();writeSched(s);busyHs=true;
@@ -758,7 +755,7 @@ function tickSched(){
   runBatchMain(s.ids,'⏰ Tự chạy').then(()=>reconcileS02('Đối chiếu sau lượt tự chạy')).catch(()=>{}).finally(()=>{schedBusy=false});
 }
 ipcMain.handle('sched:get',()=>readSched());
-ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(5,parseInt(o.everyMins)||60)),everyMonth:/^\d{4}-\d{1,2}$/.test(o.everyMonth||'')?o.everyMonth:'cur',every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(10,parseInt(o.every03Mins)||180)),every03Month:/^\d{4}-\d{1,2}$/.test(o.every03Month||'')?o.every03Month:'cur',everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(10,parseInt(o.everyHsMins)||60)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(10,parseInt(o.everyPbMins)||180)),everyPbMonth:/^\d{4}-\d{1,2}$/.test(o.everyPbMonth||'')?o.everyPbMonth:'cur',everyPbMonths:(()=>{const a=[...new Set((Array.isArray(o.everyPbMonths)?o.everyPbMonths:[]).filter(v=>v==='cur'||/^\d{4}-\d{1,2}$/.test(v)))].slice(0,12);return a.length?a:['cur']})()});if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
+ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(5,parseInt(o.everyMins)||60)),everyMonth:/^\d{4}-\d{1,2}$/.test(o.everyMonth||'')?o.everyMonth:'cur',every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(10,parseInt(o.every03Mins)||180)),every03Month:/^\d{4}-\d{1,2}$/.test(o.every03Month||'')?o.every03Month:'cur',everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(10,parseInt(o.everyHsMins)||60)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(10,parseInt(o.everyPbMins)||180)),everyPbMonth:/^\d{4}-\d{1,2}$/.test(o.everyPbMonth||'')?o.everyPbMonth:'cur'});if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
 ipcMain.handle('sched:runnow',async()=>{const s=readSched();if(schedBusy||!s.ids.length)return false;schedBusy=true;try{await runBatchMain(s.ids,'⏰ Chạy thử')}finally{schedBusy=false}return true});
 ipcMain.handle('log:add',(e,t)=>{log(String(t).slice(0,600));return true});
 ipcMain.handle('sched:openlog',async()=>{const f=logFile();try{if(!fs.existsSync(f))fs.writeFileSync(f,'Nhật ký chạy ĐP (chưa có lần chạy nào)\n')}catch(err){}return await shell.openPath(f)||f});
