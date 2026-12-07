@@ -2,7 +2,7 @@
    Dùng cho cảnh báo hồ sơ tồn trên laocai-cds.github.io/tthc. Mã đồng bộ lưu ở localStorage 'hscx.token' (app tự điền). */
 async function runHscx(API) {
 var box = document.createElement('div');
-box.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);text-align:center;z-index:2147483647;max-width:340px;background:#12315f;color:#fff;padding:12px 14px;border-radius:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35);white-space:pre-wrap';
+box.style.cssText = 'position:fixed;top:14px;right:14px;left:14px;margin:0 auto;text-align:center;width:max-content;max-width:min(380px,calc(100vw - 28px));z-index:2147483647;max-width:340px;background:#12315f;color:#fff;padding:12px 14px;border-radius:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35);white-space:pre-wrap';
 document.body.appendChild(box);
 var say = function (t, bad) { box.style.background = bad ? '#a3231b' : '#12315f'; box.textContent = t; };
 try {
