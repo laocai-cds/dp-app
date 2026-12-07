@@ -8,7 +8,7 @@ function apiBookmarklet(C){
   const hm=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
   const go=async(auto)=>{
     const box=document.createElement('div');
-    box.style.cssText='position:fixed;z-index:2147483647;top:6px;left:50%;transform:translateX(-50%);text-align:center;max-width:380px;padding:12px 16px;border-radius:12px;background:#121256;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+    box.style.cssText='position:fixed;z-index:2147483647;top:14px;right:14px;left:14px;margin:0 auto;text-align:center;width:max-content;max-width:min(380px,calc(100vw - 28px));max-width:380px;padding:12px 16px;border-radius:12px;background:#121256;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
     let T0=performance.now(),curMsg='',curBad=false,curOk=false,tick=null,dead=false;const acs=new Set();
     const f1=ms=>(ms/1000).toFixed(1).replace('.',',')+'s';
     const paint=()=>{if(dead)return;box.textContent=curMsg+(tick?'   ⏱ '+f1(performance.now()-T0):'');box.style.background=curBad?'#a50d26':curOk?'#0f8a3c':'#121256';if(!box.parentNode)document.body.appendChild(box)};
