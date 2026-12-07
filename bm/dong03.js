@@ -7,7 +7,7 @@ function run03Bookmarklet(C){'use strict';
   const NAMES = { 10001: 'Nhận xét nơi cư trú', 10002: 'Chuyển SH chính thức', 10003: 'Chuyển SH tạm thời' };
   const num = x => Number(x) || 0, p2 = n => String(n).padStart(2, '0');
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;z-index:2147483647;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;width:max-content;max-width:min(380px,90vw);padding:12px 16px;border-radius:12px;background:#12315f;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+  box.style.cssText = 'position:fixed;z-index:2147483647;top:6px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:min(380px,90vw);padding:12px 16px;border-radius:12px;background:#12315f;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
   const T0 = performance.now(); let tick = null, msg = '', bg = '#12315f';
   const f1 = ms => (ms / 1000).toFixed(0) + 's';
   const paint = () => { box.textContent = msg + (tick ? '   ⏱ ' + f1(performance.now() - T0) : ''); box.style.background = bg; if (!box.parentNode) document.body.appendChild(box); };

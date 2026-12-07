@@ -16,7 +16,7 @@
     const hm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
     const go = async (auto) => {
       const box = document.createElement('div');
-      box.style.cssText = 'position:fixed;z-index:2147483647;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;max-width:360px;padding:12px 16px;border-radius:12px;background:#12315f;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+      box.style.cssText = 'position:fixed;z-index:2147483647;top:6px;left:50%;transform:translateX(-50%);text-align:center;max-width:360px;padding:12px 16px;border-radius:12px;background:#12315f;color:#fff;font:600 14px/1.45 system-ui,sans-serif;white-space:pre-line;box-shadow:0 8px 28px rgba(0,0,0,.35)';
       const T0 = performance.now();
       let curMsg = '', curBad = false, curOk = false, tick = null, dead = false; const acs = new Set();
       const f1 = ms => (ms / 1000).toFixed(1).replace('.', ',') + 's';
