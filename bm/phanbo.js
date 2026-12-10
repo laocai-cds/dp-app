@@ -163,8 +163,64 @@ try {
   }
   if (!ok) throw new Error('Đã gửi nhưng chưa xác nhận được việc lưu (sai mật khẩu hoặc Apps Script chưa cập nhật bản có "phanbo_status").');
   try { localStorage.setItem('pb.token', pw); } catch (e) {}
+  /* Phân bổ treo (trang "Quản lý Đảng phí bị treo"): lô treo + đơn vị/chi bộ bị treo của kỳ → Apps Script (type treo). Lỗi ở bước này không làm hỏng phần trên. */
+  var treoMsg = '';
+  try {
+    say('Đang lấy phân bổ treo kỳ ' + ky + '…');
+    var RT = 'https://gateway-gqtthc.dcs.vn/payment/phan-bo/retry/danh-sach';
+    var fd = '01/' + p2(mo) + '/' + y, td = p2(last) + '/' + p2(mo) + '/' + y;
+    var lots = [], tot = 0;
+    for (var pg = 1; pg <= 40; pg++) {
+      var rr2 = await fetch(RT, { method: 'POST', headers: H, body: JSON.stringify({ donViId: null, maPhanBo: '', maPhanBoGoc: '', kyPhanBoFrom: fd, kyPhanBoTo: td, maGiaoDich: '', maHoSo: '', trangThaiPhanBo: null, page: pg, size: 100 }) });
+      var j2 = await rr2.json(); if (!j2 || j2.err_code !== undefined && String(j2.err_code) !== '0' && !Array.isArray(j2.data)) throw new Error('gqtthc: ' + (j2 && j2.message || 'lỗi'));
+      var dd = j2.data || []; tot = j2.total || dd.length;
+      dd.forEach(function (x) { lots.push(x); });
+      if (!dd.length || lots.length >= tot) break;
+    }
+    var cnt = {}, loRows = [];
+    lots.forEach(function (x) {
+      (x.maHoSoPhanBo || []).forEach(function (h) { var m = String(h).split('-')[0]; if (m) cnt[m] = (cnt[m] || 0) + 1; });
+      loRows.push([String(x.ngayPhanBoGoc || x.kyPhanBo || ''), String((x.maGiaoDichPhanBo || []).length), String(money(x.soTien)), String(x.lyDoChuaPhanBo || ''), String(x.tenTrangThai || '')]);
+    });
+    var codes = Object.keys(cnt);
+    if (!codes.length) { treoMsg = ' · phân bổ treo: không có'; }
+    if (codes.length) {
+      /* tra tên đơn vị theo mã: mã con = mã cha + '.' + đoạn → chỉ mở các nhánh có chứa mã cần tìm */
+      var info = {}, q = [{ id: ROOT, code: '' }];
+      var lead = function (code) { return codes.some(function (c) { return code ? c.indexOf(code + '.') === 0 : true; }); };
+      var tw = async function () {
+        while (true) {
+          var n = q.shift();
+          if (!n) { if (!tAct) return; await new Promise(function (z) { setTimeout(z, 200); }); continue; }
+          tAct++;
+          try {
+            var d2 = await call(ROOT, n.id);
+            d2.forEach(function (x2) {
+              var cd = x2.maDonVi || ''; if (!cd) return;
+              info[cd] = { n: x2.tenDonVi || '', p: n.name || '' };
+              if (x2.coCapCon && lead(cd)) q.push({ id: x2.donViId, code: cd, name: x2.tenDonVi || '' });
+            });
+          } catch (e) { treoFail++; }
+          tAct--;
+        }
+      };
+      var tAct = 0, treoFail = 0;
+      await Promise.all(Array.from({ length: 8 }, function () { return tw(); }));
+      var c1n = {}; Object.keys(info).forEach(function (cd) { if (cd.split('.').length === 2) c1n[cd] = info[cd].n; });
+      var tr = codes.map(function (cd) {
+        var pre = cd.split('.').slice(0, 2).join('.'), i = info[cd] || {};
+        return [cd, i.n || '', i.p || '', c1n[pre] || '', String(cnt[cd])];
+      }).sort(function (a, b) { return (a[3] + a[0]).localeCompare(b[3] + b[0]); });
+      var tbody = new URLSearchParams({ payload: JSON.stringify({ type: 'treo', token: pw, syncId: syncId + 't', ky: ky, lo: loRows, rows: tr }) });
+      var tresp = null;
+      try { var tr2 = await fetch(API, { method: 'POST', body: tbody }); tresp = await tr2.json(); }
+      catch (e3) { try { await fetch(API, { method: 'POST', mode: 'no-cors', body: tbody }); } catch (e4) {} }
+      if (tresp && tresp.ok === false) throw new Error(tresp.error || 'Apps Script báo lỗi');
+      treoMsg = ' · phân bổ treo: ' + loRows.length + ' lô, ' + tr.length + ' đơn vị' + (tresp && tresp.ok ? '' : ' (chưa xác nhận được việc lưu — cần Apps Script bản có "treo")') + (treoFail ? ' (lỗi mạng ' + treoFail + ' lượt)' : '');
+    }
+  } catch (et) { treoMsg = ' · phân bổ treo: lỗi (' + String(et && et.message || et).slice(0, 80) + ')'; }
   var c1 = rows.filter(function (r) { return r[0] === '1'; }).length;
-  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')'), 'ok');
+  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')') + treoMsg, 'ok');
 } catch (e) {
   say('✕ ' + String(e && e.message || e), 'bad');
 }
