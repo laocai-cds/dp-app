@@ -339,8 +339,12 @@ ipcMain.handle('rm:set',(e,o)=>{const v={mode:o&&o.mode==='par'?'par':'seq',conc
 /* 1.1.155: cửa sổ ẩn chỉ cần đúng địa chỉ gqtthc.dcs.vn để dùng phiên đăng nhập và gọi API, nên nạp một tệp tĩnh nhỏ thay vì cả trang web (nạp nhanh hơn nhiều).
    Nếu bản nhẹ không chạy được (không thấy tiến độ), tự chuyển cửa sổ đó sang trang đầy đủ, chạy lại đơn vị đó và ghi nhớ để lần sau dùng trang đầy đủ. */
 const lightFile=()=>path.join(app.getPath('userData'),'luong-nhe.json');
-const lightOn=()=>{try{return JSON.parse(fs.readFileSync(lightFile(),'utf8')).off!==true}catch(_){return true}};
-const lightOff=()=>{try{fs.writeFileSync(lightFile(),JSON.stringify({off:true}))}catch(_){}};
+/* 1.1.226: chỉ tắt luồng nhẹ TẠM 30 phút. Trước đây tắt vĩnh viễn sau một lần lỗi, mọi cửa sổ ẩn nạp nguyên trang gqtthc và cùng đổi token một lúc
+   (một lệnh 200, lệnh sau 400) → bị đăng xuất. Tệp cũ không có mốc giờ được coi là đã hết hạn. */
+const lightOn=()=>{try{const o=JSON.parse(fs.readFileSync(lightFile(),'utf8'));return !(o.off===true&&Date.now()-(o.t||0)<30*60e3)}catch(_){return true}};
+const lightOff=()=>{try{fs.writeFileSync(lightFile(),JSON.stringify({off:true,t:Date.now()}))}catch(_){}};
+/* token còn dưới QUIET_FROM: không mở thêm trang gqtthc đầy đủ (mỗi trang đầy đủ tự đổi token) */
+const tokenNear=async()=>{try{const exp=await view.webContents.executeJavaScript(EXPJS),l=exp*1000-Date.now();return exp>0&&l>0&&l<=QUIET_FROM}catch(_){return false}};
 const loadWait=(w,u,pause)=>new Promise(r=>{w.webContents.once('did-finish-load',r);w.webContents.loadURL(u);setTimeout(r,20000)}).then(()=>new Promise(r=>setTimeout(r,pause)));
 const hasTok=async w=>{for(let i=0;i<10;i++){try{if(await w.webContents.executeJavaScript("!!localStorage.getItem('token')"))return true}catch(_){}await new Promise(r=>setTimeout(r,400))}return false};
 async function openWorker(){
@@ -349,7 +353,7 @@ async function openWorker(){
   w.webContents.on('will-navigate',(e,u)=>{if(!/^https?:/i.test(u))e.preventDefault()});
   let tok=false;w._light=false;
   try{
-    if(lightOn()){try{await loadWait(w,new URL('/favicon.ico',cfg.home).href,300);tok=await hasTok(w);w._light=tok}catch(_){}}
+    if(lightOn()||await tokenNear()){try{await loadWait(w,new URL('/favicon.ico',cfg.home).href,300);tok=await hasTok(w);w._light=tok}catch(_){}}
     if(!tok){await loadWait(w,cfg.home,1200);tok=await hasTok(w);w._light=false}
   }catch(_){}
   if(!tok){try{w.destroy()}catch(_){}return null}
@@ -377,7 +381,7 @@ async function runPool(ids,month,conc,onProg){
         const id=light[next++],x=cfg.xa.find(v=>v.id===id);if(!x){done++;continue}
         note('đang chạy song song: '+x.label);unitEv(id,'run');
         let r;try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}
-        if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))){lightOff();log('Luồng nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}}
+        if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Luồng nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}}
         out[id]=r;done++;note('xong '+x.label);unitEv(id,r&&r.result==='done'?'ok':r&&r.result==='stop'?'stop':'bad',r&&(r.err||r.msg||(r.need&&'chưa có mã')));
       }
     }));
@@ -436,6 +440,7 @@ const hookFile=()=>path.join(app.getPath('userData'),'hook.json');
 const readHook=()=>{try{return JSON.parse(fs.readFileSync(hookFile(),'utf8')).url||''}catch(_){return''}};
 async function hookPost(text){const u=readHook();if(!/^https:\/\//.test(u))return;try{await nfetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,content:text})})}catch(e){log('Webhook lỗi: '+String(e&&e.message||e).slice(0,60))}}
 ipcMain.handle('hook:get',()=>readHook());
+ipcMain.handle('hook:test',async()=>{const u=readHook();if(!/^https:\/\//.test(u))return{err:'Chưa lưu địa chỉ webhook'};try{const t='✅ Thử báo tin từ ĐỒNG BỘ DVC LÀO CAI';const r=await nfetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,content:t})});return r.ok?{ok:true}:{err:'Máy nhận trả mã '+r.status}}catch(e){return{err:'Không gửi được'}}});
 ipcMain.handle('hook:set',(e,u)=>{u=String(u||'').trim();if(u&&!/^https:\/\//.test(u))return{err:'Địa chỉ webhook phải bắt đầu bằng https://'};fs.writeFileSync(hookFile(),JSON.stringify({url:u}));return{ok:true}});
 /* ===== Kiểm tra hệ thống / bảng tình trạng ===== */
 async function fetchJson(u,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||9000);try{const r=await nfetch(u,{signal:ac.signal,headers:{'User-Agent':'dp-dangphi'}});return JSON.parse(await r.text())}finally{clearTimeout(t)}}
@@ -529,7 +534,7 @@ ipcMain.handle('keep:set',async(e,on)=>{fs.writeFileSync(keepFile(),JSON.stringi
 /* ghi lại yêu cầu đăng nhập / đổi token của gqtthc (chỉ phương thức, đường dẫn, mã trả về). Phải gọi SAU khi app sẵn sàng. Đoạn dài có số trong đường dẫn được che. */
 function watchToken(){try{
   const wr=session.fromPartition('persist:gqtthc').webRequest,f={urls:['*://*.dcs.vn/*']};
-  const note=(d,kq)=>{try{const u=new URL(d.url);if(d.method==='OPTIONS'||!/token|refresh|logout|signout|oauth|auth|login|connect\/|sso/i.test(u.pathname))return;
+  const note=(d,kq)=>{try{const u=new URL(d.url);if(d.method==='OPTIONS'||/\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map)$/i.test(u.pathname)||!/token|refresh|logout|signout|oauth|auth|login|connect\/|sso/i.test(u.pathname))return;
     const path=u.pathname.split('/').map(x=>x.length>24&&/\d/.test(x)?'…':x).join('/').slice(0,80);log('Phiên: '+d.method+' '+u.host+path+' → '+kq)}catch(_){}};
   wr.onCompleted(f,d=>note(d,'HTTP '+d.statusCode));
   wr.onErrorOccurred(f,d=>note(d,'LỖI '+d.error));
@@ -677,7 +682,7 @@ async function runBatchMain(ids,label,opts){
     if(!bg)r=await runWaitCore(id,month);
     else if(!w)r={err:'không mở được cửa sổ chạy ẩn (chưa đăng nhập gqtthc?)'};
     else{r=await runWaitCore(id,month,null,null,w.webContents,true);
-      if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))){lightOff();log('Cửa sổ nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);r=await runWaitCore(id,month,null,null,w.webContents,true)}}
+      if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Cửa sổ nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);r=await runWaitCore(id,month,null,null,w.webContents,true)}}
     if(r.need){res.push('⚠ '+x.label+' (chưa có mã)');continue}
     if(r.err){res.push('✕ '+x.label+': '+r.err);continue}
     if(r.result==='done')res.push('✅ '+x.label);else if(r.result==='stop'){res.push('■ '+x.label+' dừng');break}else if(r.result==='cancel'){res.push('↷ '+x.label+' bị gián đoạn (đã bỏ qua, chạy tiếp xã sau)')}else res.push('✕ '+x.label+': '+String(r.msg||'lỗi').slice(0,60));
