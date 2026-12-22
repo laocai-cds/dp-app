@@ -249,6 +249,23 @@
         "sub": "^đảng bộ\\s+trường\\b",
         "ep": "https://script.google.com/macros/s/AKfycbx7DepxIeL4cMMPNnH_aHMpSf8n3FWwzodoXaHG6yBjlVOYzmInEX2UstUbHIN7T_ep/exec"
       }
+    },
+    {
+      "id": "khanhhoa",
+      "label": "ĐP Khánh Hòa",
+      "fn": "apiBookmarklet",
+      "file": "bm/khanhhoa.js",
+      "key": "kh_apipw",
+      "arg": {
+        "pid": 2122408,
+        "cid": 2124946,
+        "name": "Đảng bộ xã Khánh Hòa",
+        "max": 0,
+        "k": "kh_apipw",
+        "src": "website-khanh-hoa-api",
+        "m": true,
+        "ep": "https://script.google.com/macros/s/AKfycbzaNZJCDG1UruiPer_di1iao_c1B0coCW7hS_qHbYkKht7q-luXZBNoOdLYvWzi8oy2hw/exec"
+      }
     }
   ],
   "chung": "https://script.google.com/macros/s/AKfycbz_v6ANKDhIBofzmmCkG3WProojbstCCKk-zBUAEQP_B-ge-JVezdeQsevj_mQ-b8FO/exec"
