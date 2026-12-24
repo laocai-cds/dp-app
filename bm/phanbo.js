@@ -36,7 +36,7 @@ try {
   var ROOT = 2122408;
   say('Đang lấy phân bổ đảng phí kỳ ' + ky + ' (cả đơn vị con)…');
   var kids = {}, order = [], queue = [{ id: ROOT, lv: 0 }], active = 0, done = 0, err = null;
-  var later = [], need = null, left = 0, fails = 0; /* later: đơn vị cha không phát sinh tiền, chỉ dò khi còn đơn vị thiếu chưa rõ chỗ */
+  var later = [], need = null, left = 0, fails = 0, full = false; /* later: đơn vị cha không phát sinh tiền, chỉ dò khi còn đơn vị thiếu chưa rõ chỗ */
   var money = function (x) { return Math.round(Number(x) || 0); };
   /* Đơn vị chưa có tài khoản ngân hàng / chưa xác nhận tỉ lệ phân bổ (màn "Thống kê tài khoản ngân hàng đã khai báo").
      Chỉ giữ mã, tên đơn vị; không lấy tên, CCCD người cập nhật hay số tài khoản. Lỗi phần này không làm hỏng lượt phân bổ. */
@@ -87,10 +87,10 @@ try {
           var x = c.x, any = money(x.soTienThuNop) || money(x.soTienDaHoanVaChoHoan) || money(x.soTienDaPhanBo) || money(x.soTienChuaPhanBo);
           c.keep = c.lv === 1 || !!any;
           if (need && need[c.id]) { delete need[c.id]; left--; }
-          if (x.coCapCon) (any || need ? queue : later).push({ id: c.id, lv: c.lv });
+          if (x.coCapCon) (any || need || full ? queue : later).push({ id: c.id, lv: c.lv });
         });
         done++; say(need ? 'Đang dò đơn vị chưa có tài khoản ngân hàng · còn ' + left + ' đơn vị chưa rõ chỗ · đã đọc ' + done + ' đơn vị cha…' : 'Đang lấy phân bổ đảng phí kỳ ' + ky + ' · đã đọc ' + done + ' đơn vị cha…');
-      } catch (e) { if (need) fails++; else err = e; }
+      } catch (e) { if (need || full) fails++; else err = e; }
       active--;
     }
   };
@@ -109,15 +109,49 @@ try {
       await crawl();
     }
   }
+  /* Kiểu chữ tên chủ tài khoản đang "Sử dụng" (đúng khi viết HOA toàn bộ). Phải đi hết cây đơn vị.
+     Chỉ gửi đi kết quả HOA/thường, KHÔNG gửi tên chủ tài khoản hay số tài khoản (trang tthc công khai). */
+  var NM = {}, nmFail = 0;
+  full = true; need = null; queue = later; later = [];
+  await crawl();
+  var ids = {};
+  Object.keys(kids).forEach(function (k) { kids[k].forEach(function (c) { ids[c.id] = 1; }); });
+  if (F) Object.keys(F.info).forEach(function (id) { if (!dead[id] && +id !== ROOT) ids[id] = 1; });
+  var todo = Object.keys(ids), total = todo.length;
+  var nameWorker = async function () {
+    var id;
+    while ((id = todo.pop())) {
+      var got = false;
+      for (var a = 0; a < 3 && !got; a++) {
+        try {
+          var r = await fetch('https://gateway-gqtthc.dcs.vn/admin/dm-coquan/get-info-tknh?coQuanId=' + id, { headers: H });
+          if (r.ok) {
+            var j = await r.json();
+            if (String(j.err_code) === '0' && j.data) {
+              var acc = (j.data.taiKhoanNganHangList || []).filter(function (x) { return x.issued; })[0];
+              var nm = String(acc && acc.chuTaiKhoan || '').trim();
+              if (nm) NM[id] = nm === nm.toLocaleUpperCase('vi') ? 'HOA' : 'thường';
+              got = true;
+            }
+          }
+        } catch (e) {}
+        if (!got) await new Promise(function (z) { setTimeout(z, 800 * (a + 1)); });
+      }
+      if (!got) nmFail++;
+      if (todo.length % 50 === 0) say('Đang kiểm tra tên chủ tài khoản · còn ' + todo.length + '/' + total + ' đơn vị…');
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, function () { return nameWorker(); }));
   /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
   var rows = [], name = {};
   var fmt = function (n) { return money(n).toLocaleString('vi-VN'); };
-  var flagged = function (id) { return !!(F && (F.tk[id] || F.xn[id])); };
+  var flagged = function (id) { return !!(F && (F.tk[id] || F.xn[id])) || NM[id] === 'thường'; };
   /* đơn vị không phát sinh tiền vẫn giữ nếu bên dưới có đơn vị cần báo, để còn đúng cây cha - con */
   var below = function (id) { return (kids[id] || []).some(function (c) { return flagged(c.id) || below(c.id); }); };
   var status = function (id, base) {
-    if (!F) return base;
-    return base + ' · TK: ' + (F.tk[id] ? 'chưa có' : 'có') + ' · XN: ' + (F.xn[id] === 2 ? 'chưa' : F.xn[id] === 3 ? 'chờ' : 'đã');
+    var ten = ' · Tên: ' + (NM[id] || '—');
+    if (!F) return base + ten;
+    return base + ' · TK: ' + (F.tk[id] ? 'chưa có' : 'có') + ' · XN: ' + (F.xn[id] === 2 ? 'chưa' : F.xn[id] === 3 ? 'chờ' : 'đã') + ten;
   };
   var walk = function (pid) {
     (kids[pid] || []).forEach(function (c) {
@@ -220,7 +254,8 @@ try {
     }
   } catch (et) { treoMsg = ' · phân bổ treo: lỗi (' + String(et && et.message || et).slice(0, 80) + ')'; }
   var c1 = rows.filter(function (r) { return r[0] === '1'; }).length;
-  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')') + treoMsg, 'ok');
+  var nmBad = Object.keys(NM).filter(function (id) { return NM[id] === 'thường'; }).length;
+  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ' (tên chủ TK chưa viết HOA: ' + nmBad + (nmFail ? ', chưa đọc được ' + nmFail + ' đơn vị' : '') + '): ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')') + treoMsg, 'ok');
 } catch (e) {
   say('✕ ' + String(e && e.message || e), 'bad');
 }
