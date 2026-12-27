@@ -14,6 +14,10 @@ function apiBookmarklet(C){
     const paint=()=>{if(dead)return;box.textContent=curMsg+(tick?'   ⏱ '+f1(performance.now()-T0):'');box.style.background=curBad?'#a50d26':curOk?'#0f8a3c':'#12315f';if(!box.parentNode)document.body.appendChild(box)};
     const say=(m,bad,run,good)=>{curMsg=m;curBad=!!bad;curOk=!!good;if(run){if(!tick)tick=setInterval(paint,100)}else if(tick){clearInterval(tick);tick=null}paint()};
     const jp=(u,ms)=>new Promise(res=>{const cb='__apibm'+Date.now()+Math.random().toString(36).slice(2),sc=document.createElement('script');const t=setTimeout(()=>{delete window[cb];sc.remove();res(null)},ms||9000);window[cb]=v=>{clearTimeout(t);delete window[cb];sc.remove();res(v)};sc.onerror=()=>{clearTimeout(t);res(null)};sc.src=u+(u.includes('?')?'&':'?')+'callback='+cb+'&t='+Date.now();document.head.appendChild(sc)});
+    /* gửi lên Google Sheet: chờ phản hồi tối đa 30 giây; quá giờ trả false (Google có thể vẫn đang ghi), lỗi khác vẫn báo lỗi */
+    const slow=[];
+    const send=async(u,o,nm)=>{const ac=new AbortController();let late=false;const t=setTimeout(()=>{late=true;ac.abort()},30000);
+      try{await fetch(u,Object.assign({},o,{signal:ac.signal}));return true}catch(e){if(!late)throw e;if(nm)slow.push(nm);return false}finally{clearTimeout(t)}};
     try{
       if(!/gqtthc\.dcs\.vn$/.test(location.hostname)){alert('Hãy bấm dấu trang này khi đang mở trang gqtthc.dcs.vn (đã đăng nhập).');return}
       const tk=localStorage.getItem('token');
@@ -71,7 +75,7 @@ function apiBookmarklet(C){
       if(dead)throw new Error('Đã hủy');say('Đang gửi '+list.length+' đơn vị lên Google Sheet…',false,true);
       const tD=performance.now();
       const b0=await b0P,before=b0&&b0.ok?(b0.lastSync||''):null;
-      await fetch(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign(T?{tab:T}:{},{headers:h1,rows:rows,token:pw,source:C.src,sentAt:new Date().toISOString()}))});
+      const sent=await send(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign(T?{tab:T}:{},{headers:h1,rows:rows,token:pw,source:C.src,sentAt:new Date().toISOString()}))},'');
       const tE=performance.now();
       say('Đang xác nhận kết quả trên Google Sheet…',false,true);
       let ok=null;
@@ -97,7 +101,7 @@ function apiBookmarklet(C){
         let qi=0;await Promise.all(Array.from({length:5},async()=>{while(qi<schools.length){if(dead)return;await one(schools[qi++])}}));
         if(subRows.length&&!dead){
           const hd=['Đảng bộ cha','Kỳ','STT','Tên đơn vị'].concat(h2.slice(2));
-          await fetch(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tab:'Chi bộ trường',headers:hd,rows:subRows,token:pw,source:C.src,sentAt:new Date().toISOString()})});
+          await send(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tab:'Chi bộ trường',headers:hd,rows:subRows,token:pw,source:C.src,sentAt:new Date().toISOString()})},'Chi bộ trường');
           subMsg='\nChi bộ trực thuộc đảng bộ trường: '+nSub+' chi bộ của '+nSch+'/'+schools.length+' đảng bộ'+(errs.length?' (chưa thấy chi bộ con: '+errs.length+' đảng bộ)':'');
         }else subMsg='\nChi bộ trực thuộc đảng bộ trường: chưa lấy được chi bộ con nào ('+schools.length+' đảng bộ trường)';
       }catch(e3){subMsg='\n⚠ Chưa lấy được chi bộ con của đảng bộ trường ('+(e3&&e3.message||e3)+') — đồng bộ chính vẫn xong.'}}
@@ -114,7 +118,7 @@ function apiBookmarklet(C){
             const pr2=[me2.tongSoLuongDangVien,me2.soLuongDangVienChinhThuc,me2.soLuongDangVienTamThoi,me2.soLuongChuyenTamThoi,me2.soLuongDangVienMienGiam,me2.tongSoHoSoChuaDuyet,me2.tongSoHoSoDaDuyetChuaNop,me2.tongSoHoSoDaDuyetDaNop,me2.soLuongHoSoChuaKhaiBao,me2.tongSoTienDaKhaiBao,me2.tongSoTienDaNop].map(n),vis=pr2.map(()=>0),seenV=new Set();
             rows.slice(1).forEach(r=>{const k=String(r[1]||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();if(!k||seenV.has(k))return;seenV.add(k);for(let q=0;q<11;q++)vis[q]+=n(r[2+q])});/* số các đơn vị hiển thị trên site xã */
             const needV=Math.max(0,vis[1]+vis[2]-vis[3]-vis[4]),trow=[0,String(me2.tenDonVi).trim()].concat(vis,[needV?Math.round(vis[7]/needV*10000)/100:0]),dlt=pr2.map((x,q)=>x-vis[q]);
-            await fetch(C.tt,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tpw,source:'unit-row',month:tm,syncId:'unit-'+Date.now(),unit:{row:trow,delta:dlt}})});
+            await send(C.tt,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tpw,source:'unit-row',month:tm,syncId:'unit-'+Date.now(),unit:{row:trow,delta:dlt}})},'TTHC');
             let tok=null;
             for(let k=0;k<8&&!tok;k++){await new Promise(r2=>setTimeout(r2,1000));const x=await jp(C.tt+'?action=unit&month='+tm+'&name='+encodeURIComponent(C.name),9000);if(x&&x.ok&&x.row&&Number(x.row[9])===trow[9]&&Number(x.row[12])===trow[12])tok=x}
             if(tok){tt0('TTHC: đã cập nhật hàng '+C.name+' ('+trow[9]+' đã nộp / '+Math.max(0,trow[3]+trow[4]-trow[5]-trow[6])+' phải nộp).');if(fresh){try{localStorage.setItem('dangphi.token',tpw)}catch(e){}}}
@@ -122,17 +126,17 @@ function apiBookmarklet(C){
           }
         }
       }catch(e4){try{console.warn('TTHC',e4)}catch(e5){}}}
-      if(ok&&C.m){say('Đang cập nhật tab “Thu theo tháng”…',false,true);
+      if(ok&&C.m)try{say('Đang cập nhật tab “Thu theo tháng”…',false,true);
         const MK=cy+'-'+String(SM).padStart(2,'0'),paid=rows.slice(1).reduce((a,r)=>a+(Number(r[12])||0),0);
         const x=await jp(C.ep+'?action=read&tab='+encodeURIComponent('Thu theo tháng'),9000);
         if(x&&x.ok){const map={};(x.rows||[]).forEach(r=>{const k=String(r&&r[0]||'').trim();if(/^\d{4}-\d{2}$/.test(k))map[k]=[k,Number(String(r[1]).replace(/[^\d]/g,''))||0,r[2]||'']});
           map[MK]=[MK,paid,'Nút API lúc '+new Date().toLocaleString('vi-VN',{hour12:false})];
-          await fetch(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tab:'Thu theo tháng',headers:['Tháng','Đã nộp trong kỳ (₫)','Ghi nhận'],rows:Object.keys(map).sort().map(k=>map[k]),token:pw,source:C.src+'-monthly',sentAt:new Date().toISOString()})})}}
-      if(ok){try{localStorage.setItem(C.k,pw)}catch(e){}}else{try{localStorage.removeItem(C.k)}catch(e){}}
+          await send(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tab:'Thu theo tháng',headers:['Tháng','Đã nộp trong kỳ (₫)','Ghi nhận'],rows:Object.keys(map).sort().map(k=>map[k]),token:pw,source:C.src+'-monthly',sentAt:new Date().toISOString()})},'Thu theo tháng')}}catch(e6){if(dead||window.__dpCancelled)throw e6;slow.push('Thu theo tháng')}
+      if(ok){try{localStorage.setItem(C.k,pw)}catch(e){}}else if(sent){try{localStorage.removeItem(C.k)}catch(e){}}
       const apiT=tC-tA,nc=navigator.connection||{};
       const speed=apiT<2500?'🟢 Nhanh':apiT<6000?'🟡 Bình thường':'🔴 Chậm';
-      const detail=subMsg+(window.__dpBmTimer?'\n⏱ Tự động lặp mỗi '+AM+' phút — giữ tab này mở; tải lại trang sẽ dừng.':'')+'\n⏱ Tổng '+f1(tF-T0)+' · Kết nối '+speed+'\nAPI '+f1(apiT)+' (chờ '+f1(tB-tA)+', tải '+Math.max(1,Math.round(raw.length/1024))+' KB) · Gửi Sheet '+f1(tE-tD)+' · Xác nhận '+f1(tF-tE)+(nc.effectiveType?'\nMạng: '+nc.effectiveType+(nc.rtt?' · rtt '+nc.rtt+' ms':''):'');
-      say(ok?'✅ HOÀN THÀNH — đã đồng bộ '+list.length+' đơn vị tháng '+SM+'/'+cy+' lên Google Sheet ('+T+').'+detail:'Đã gửi '+list.length+' đơn vị nhưng chưa thấy Google Sheet cập nhật. Kiểm tra mã đồng bộ rồi bấm lại (sẽ hỏi lại mã).'+detail,!ok,false,!!ok);
+      const detail=(ok&&slow.length?'\n⚠ Google phản hồi chậm, chưa xác nhận được bước phụ: '+slow.join(', ')+'. Số liệu chính đã lên Sheet.':'')+subMsg+(window.__dpBmTimer?'\n⏱ Tự động lặp mỗi '+AM+' phút — giữ tab này mở; tải lại trang sẽ dừng.':'')+'\n⏱ Tổng '+f1(tF-T0)+' · Kết nối '+speed+'\nAPI '+f1(apiT)+' (chờ '+f1(tB-tA)+', tải '+Math.max(1,Math.round(raw.length/1024))+' KB) · Gửi Sheet '+f1(tE-tD)+' · Xác nhận '+f1(tF-tE)+(nc.effectiveType?'\nMạng: '+nc.effectiveType+(nc.rtt?' · rtt '+nc.rtt+' ms':''):'');
+      say(ok?'✅ HOÀN THÀNH — đã đồng bộ '+list.length+' đơn vị tháng '+SM+'/'+cy+' lên Google Sheet ('+T+').'+detail:!sent?'✕ Google Sheet phản hồi quá chậm (quá 30 giây) và chưa thấy số liệu mới. Hãy bấm lại sau ít phút.'+detail:'Đã gửi '+list.length+' đơn vị nhưng chưa thấy Google Sheet cập nhật. Kiểm tra mã đồng bộ rồi bấm lại (sẽ hỏi lại mã).'+detail,!ok,false,!!ok);
       setTimeout(()=>box.remove(),auto?6000:ok?25000:30000);
     }catch(e){say('✕ '+(e&&e.name==='AbortError'?'API phản hồi quá chậm (quá 90 giây, đã thử 2 lần). Kiểm tra mạng rồi bấm lại.':e.message)+'   (sau '+f1(performance.now()-T0)+')',true);setTimeout(()=>box.remove(),auto?15000:20000)}
   };
