@@ -15,61 +15,69 @@ try {
     pw = (prompt('Mật khẩu đồng bộ hồ sơ chờ xử lý:') || '').trim();
     if (!pw) { box.remove(); return; }
   }
-  say('Đang lấy danh sách hồ sơ chờ xử lý…');
-  var rows = [], ids = [], dist = {}, all = 0, page = 1, total = Infinity, SIZE = 200;
-  while (all < total && page <= 50) {
-    var r = await fetch('https://gateway-gqtthc.dcs.vn/xulytthc/v1/ho-so/ho-so-xu-ly', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ page: page, size: SIZE, textSearch: '', dvcId: null, linhVucId: null, thuTucId: null, tinhId: null, xaId: null, tiepNhanTuNgay: null, tiepNhanDenNgay: null, thoiHan: null, trangThai: null, hinhThucTiepNhan: null })
-    });
-    if (r.status === 401 || r.status === 403) throw new Error('Phiên gqtthc đã hết hạn, hãy đăng nhập lại rồi bấm lại.');
-    if (!r.ok) throw new Error('API gqtthc trả về HTTP ' + r.status);
-    var j = await r.json(), d = j.data || [];
-    total = j.total != null ? j.total : (j.totalElements != null ? j.totalElements : d.length);
-    d.forEach(function (x) {
-      var st = String(x.trangThai == null ? '' : x.trangThai), bw = String(x.trangThaiBuocXuLy == null ? '' : x.trangThaiBuocXuLy);
-      var key = st + (bw ? ' / ' + bw : '');
-      dist[key] = (dist[key] || 0) + 1; all++;
-      var numeric = /^\d+$/.test(st);
-      var fin = /hoàn thành|đã trả|trả kết quả|từ chối|xử lý xong|đã hủy|hủy|kết thúc|rút hồ sơ/i.test(st + ' ' + bw);
-      if (numeric ? st !== '4' : fin) return;
-      ids.push(x.mongoId);
-      rows.push({
-        ma: x.maHoSo, tthc: x.thuTuc, linhVuc: x.linhVuc, coQuan: '',
-        ngayNop: x.ngayNop || x.ngayTiepNhan, han: x.hanXuLyToanQuyTrinh, hen: x.ngayHenTra,
-        tt: x.trangThai, buoc: x.trangThaiBuocXuLy, ht: x.hinhThucTiepNhan, bs: x.boSungHoSo ? 1 : 0
-      });
-    });
-    if (!d.length) break;
-    page++;
-  }
-  var distTxt = 'Tổng ' + all + ' hồ sơ theo trạng thái: ' + Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).slice(0, 8).map(function (k) { return (k || '(trống)') + ' ' + dist[k]; }).join('; ');
-  /* 1.1.200: không có hồ sơ chờ vẫn gửi danh sách rỗng để Sheet xóa hồ sơ tồn cũ và báo ✅ (trước đây hộp bắt đầu bằng ⚠ nên app chờ 90 giây rồi báo 'mất khung tiến độ') */
-  var pick = function (j) {
-    var d0 = (j && j.data) || {}, f = {};
-    try { f = typeof d0.detail === 'string' ? JSON.parse(d0.detail) : (d0.detail || {}); } catch (e0) { f = {}; }
-    return f.tokhaiDangBoCapTrenCoSoName || f.donViCapTrenName || f.tokhaiDangBoChiBoCoSoName || (d0.coquanTiepnhanData && d0.coquanTiepnhanData.name) || '';
-  };
-  var idx = 0, done = 0, miss = 0;
-  var worker = async function () {
-    while (idx < rows.length) {
-      var i = idx++;
+  /* Nguồn: báo cáo chi tiết hồ sơ của 103 đảng bộ (đã gồm đơn vị trực thuộc), tháng hiện tại và 3 tháng trước (từ 10/2026), cùng phạm vi với bảng "Cảnh báo hồ sơ tồn".
+     Trạng thái: 4 đang xử lý, 5 yêu cầu bổ sung giấy tờ, 15 chờ xác nhận rút hồ sơ. KHÔNG lấy họ tên người nộp, chủ hồ sơ. */
+  var G = 'https://gateway-gqtthc.dcs.vn/report/api/v1/thong-ke-ho-so/', PROV = 2122408, TT = ['4', '5', '15'], SIZE = 500;
+  var TEN = { 10002: 'Chuyển sinh hoạt chính thức', 10003: 'Chuyển sinh hoạt tạm thời', 10001: 'Nhận xét nơi cư trú' };
+  var LOST = 'Phiên gqtthc đã hết hạn, hãy đăng nhập lại rồi bấm lại.', stop = null;
+  var d0 = new Date(), a0 = new Date(d0.getFullYear(), d0.getMonth() - 3, 1), m0 = new Date(2026, 9, 1); if (a0 < m0) a0 = m0;
+  var mm = function (d) { return ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }, TU = mm(a0), DEN = mm(d0);
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  /* đọc token mới nhất cho từng lệnh (trang có thể vừa tự làm mới); 401 hai lần liền với cùng một token là hết phiên */
+  var api = async function (path, body) {
+    var bad = '', err;
+    for (var a = 0; a < 4; a++) {
+      if (stop) throw stop;
+      var t = localStorage.getItem('token') || tk, ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 30000);
       try {
-        var rr = await fetch('https://gateway-gqtthc.dcs.vn/xulytthc/v1/ho-so/' + ids[i], { headers: { Authorization: 'Bearer ' + tk, Accept: 'application/json' } });
-        if (rr.status === 401 || rr.status === 403) throw new Error('Phiên gqtthc đã hết hạn, hãy đăng nhập lại rồi bấm lại.');
-        if (!rr.ok) throw new Error('HTTP ' + rr.status);
-        rows[i].coQuan = String(pick(await rr.json())).slice(0, 200);
-      } catch (e2) {
-        if (/hết hạn/.test(String(e2 && e2.message))) throw e2;
-        miss++;
-      }
-      done++;
-      if (done % 3 === 0 || done === rows.length) say('Đang lấy đơn vị đảng bộ xã, phường: ' + done + '/' + rows.length + '…');
+        var r = await fetch(G + path, { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+        if (r.status === 401) { if (bad === t) throw (stop = new Error(LOST)); bad = t; throw new Error(LOST); }
+        if (r.status === 403) throw (stop = new Error('Tài khoản gqtthc này không xem được báo cáo toàn tỉnh.'));
+        if (!r.ok) throw new Error('API gqtthc trả về HTTP ' + r.status);
+        var d = (await r.json()).data;
+        if (!d || !Array.isArray(d.data)) throw new Error('gqtthc trả dữ liệu không đúng dạng.');
+        return d;
+      } catch (e1) { err = e1; if (stop) throw stop; if (a < 3) await wait(800 + 1500 * a * a); }
+      finally { clearTimeout(tm); }
+    }
+    throw err;
+  };
+  var ofUnit = async function (uid) {
+    var out = [], total = 0;
+    for (var p = 0; p < 20; p++) {
+      var d = await api('chi-tiet', { tuThang: TU, denThang: DEN, dvcId: null, coQuanId: uid, baoGomCapCon: true, tuKhoa: null, maTrangThai: TT, page: p, size: SIZE });
+      total = Number(d.totalElements) || 0; out = out.concat(d.data);
+      if (out.length >= total || !d.data.length) break;
+    }
+    if (out.length < total) throw new Error('gqtthc trả thiếu hồ sơ.');
+    return out;
+  };
+  say('Đang lấy danh sách đơn vị…');
+  var seenU = {}, units = (await api('theo-co-quan', { dvcId: 10002, coQuanId: PROV, page: 0, size: 300, tuThang: DEN, denThang: DEN })).data.filter(function (x) {
+    var n = String(x.coQuanTen || '').trim(), k = n.toLowerCase();
+    if (Number(x.coQuanId) === PROV || !/^đảng bộ\s/i.test(n) || seenU[k]) return false;
+    return (seenU[k] = true);
+  });
+  if (units.length < 100) throw new Error('gqtthc chỉ trả ' + units.length + ' đơn vị. Hãy dùng tài khoản xem được toàn tỉnh.');
+  var rows = [], idx = 0, done = 0, late = 0, cnt = {}, seen = {}, now = Date.now();
+  var ts = function (v) { var m = /^(\d+)\/(\d+)\/(\d+)(?: (\d+):(\d+))?/.exec(v || ''); return m ? new Date(+m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0; };
+  var worker = async function () {
+    while (!stop && idx < units.length) {
+      var u = units[idx++];
+      var got; try { got = await ofUnit(u.coQuanId); } catch (e2) { stop = stop || e2; throw stop; }
+      if (stop) return;
+      got.forEach(function (x) {
+        if (!TEN[x.dvcId] || seen[x.id]) return; seen[x.id] = true;
+        cnt[x.dvcId] = (cnt[x.dvcId] || 0) + 1; if (ts(x.hanXuLy) && ts(x.hanXuLy) < now) late++;
+        rows.push({ ma: x.maHoSo, tthc: TEN[x.dvcId], linhVuc: '', coQuan: String(u.coQuanTen).trim(), ngayNop: x.ngayNop || x.ngayTiepNhan, han: x.hanXuLy, hen: '', tt: x.tenTrangThai, buoc: x.tenTrangThai + (x.coQuanXuLyTen ? ' · ' + x.coQuanXuLyTen : ''), ht: '', bs: String(x.maTrangThai) === '5' ? 1 : 0 });
+      });
+      done++; say('Đang lấy hồ sơ chưa xử lý xong: ' + done + '/' + units.length + ' đơn vị, ' + rows.length + ' hồ sơ…');
     }
   };
-  say('Đang lấy đơn vị đảng bộ xã, phường của ' + rows.length + ' hồ sơ…');
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  /* một đơn vị lỗi là dừng, không gửi danh sách thiếu */
+  await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+  var prov = Number((await api('chi-tiet', { tuThang: TU, denThang: DEN, dvcId: null, coQuanId: PROV, baoGomCapCon: true, tuKhoa: null, maTrangThai: TT, page: 0, size: 1 })).totalElements) || 0;
+  var distTxt = [10002, 10003, 10001].map(function (k) { return TEN[k] + ' ' + (cnt[k] || 0); }).join(' · ') + '\nQuá hạn: ' + late + ' hồ sơ · Từ tháng ' + TU + ' đến ' + DEN + (prov !== rows.length ? '\n⚠ Toàn tỉnh báo ' + prov + ' hồ sơ, lệch ' + (prov - rows.length) + ' (có thể vừa phát sinh).' : '');
   var syncId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   say('Đang gửi ' + rows.length + ' hồ sơ lên Google Sheet…');
   await fetch(API, { method: 'POST', mode: 'no-cors', body: new URLSearchParams({ payload: JSON.stringify({ type: 'hoso', token: pw, syncId: syncId, rows: rows }) }) });
@@ -87,7 +95,7 @@ try {
     if (!(ok && ok.last && ok.last.syncId === syncId)) { ok = null; await new Promise(function (r2) { setTimeout(r2, 1000); }); }
   }
   try { localStorage.setItem('hscx.token', pw); } catch (e) {}
-  say(ok ? '✅ Đã đồng bộ ' + ok.last.rowCount + ' hồ sơ chờ xử lý lúc ' + ok.last.updatedAtText + '.\n' + distTxt + (miss ? '\n⚠ ' + miss + ' hồ sơ chưa lấy được đơn vị xã, phường.' : '')
+  say(ok ? '✅ Đã đồng bộ ' + ok.last.rowCount + ' hồ sơ chưa xử lý xong lúc ' + ok.last.updatedAtText + '.\n' + distTxt
          : '✅ Đã gửi ' + rows.length + ' hồ sơ. Chưa xác nhận được kết quả, hãy mở lại cửa sổ Hồ sơ chờ xử lý trên trang quản trị để kiểm tra.');
   setTimeout(function () { box.remove(); }, 20000);
 } catch (e) {
