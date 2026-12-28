@@ -11,7 +11,9 @@ function run03Bookmarklet(C){'use strict';
   const T0 = performance.now(); let tick = null, msg = '', bg = '#12315f';
   const f1 = ms => (ms / 1000).toFixed(0) + 's';
   const paint = () => { box.textContent = msg + (tick ? '   ⏱ ' + f1(performance.now() - T0) : ''); box.style.background = bg; if (!box.parentNode) document.body.appendChild(box); };
-  const say = (m, kind) => { if (kind === 'bad') m = '✕ ' + String(m).replace(/^(✕|❌)\s*/, ''); msg = m; bg = kind === 'bad' ? '#a50d26' : kind === 'ok' ? '#0f8a3c' : '#12315f'; if (kind) { if (tick) { clearInterval(tick); tick = null; } } else if (!tick) tick = setInterval(paint, 500); paint(); };
+  const say = (m, kind) => { if (kind === 'bad') m = '✕ ' + String(m).replace(/^(✕|❌)\s*/, ''); msg = m; bg = kind === 'bad' ? '#a50d26' : kind === 'ok' ? '#0f8a3c' : '#12315f'; window.__dp03busy = kind ? 0 : 1; if (kind) { if (tick) { clearInterval(tick); tick = null; } } else if (!tick) tick = setInterval(paint, 500); paint(); };
+  /* Ghi lại kết quả lần chạy cuối kèm lý do lỗi: app Android đọc để hiện cạnh dòng "Lần cuối (lỗi)". */
+  const remember = (ok, why) => { try { localStorage.setItem('tthc03.last', JSON.stringify(ok ? { t: Date.now(), ok: true } : { t: Date.now(), ok: false, msg: String(why || '').replace(/\s+/g, ' ').trim().slice(0, 220) })); } catch (e) {} };
   (async function () {
     try {
       /* Luôn hỏi mã ngay khi bấm (không lưu), nhập xong chạy một mạch đến khi hoàn thành. */
@@ -19,7 +21,7 @@ function run03Bookmarklet(C){'use strict';
       const code = String(saved || '').trim();
       if (!code) { say('Đã hủy: chưa nhập mã truy cập.', 'bad'); setTimeout(() => box.remove(), 6000); return; }
       const tk = localStorage.getItem('token');
-      if (!tk) { say('Chưa đăng nhập gqtthc.dcs.vn.', 'bad'); setTimeout(() => box.remove(), 8000); return; }
+      if (!tk) { remember(false, 'Chưa đăng nhập gqtthc'); say('Chưa đăng nhập gqtthc.dcs.vn.', 'bad'); setTimeout(() => box.remove(), 8000); return; }
       /* Lấy số liệu theo từng tháng đã chọn, mỗi tháng một tab trong Sheet. */
       const now = new Date(), y = now.getFullYear(), cm = now.getMonth() + 1, first = y === 2026 ? 10 : 1;
       let months = []; for (let m = first; m <= cm; m++) months.push(p2(m) + '/' + y);
@@ -35,11 +37,14 @@ function run03Bookmarklet(C){'use strict';
       const monthsOnly = true; /* luôn chỉ chạy đúng tháng đã chọn (kể cả tháng hiện tại): không lấy lại tháng khác, không đụng 3 tab cộng dồn */
       if (monthsOnly) { months = months.filter(m => sel.has(m)); per = months[0]; den = months[months.length - 1]; }
       const dropped = {};
-      const retry = async (fn, n) => { let le; for (let a = 0; a < n; a++) { try { return await fn(); } catch (e) { le = e; if (a < n - 1) await new Promise(r => setTimeout(r, 800 + 1500 * a * a)); } } throw le; };
+      /* Đọc token mới nhất cho từng lệnh gọi (trang có thể vừa tự làm mới token giữa chừng). HTTP 401 hai lần liền với cùng một token = hết phiên: dừng ngay, không thử lại hàng trăm lệnh. */
+      const token = () => { try { return localStorage.getItem('token') || tk; } catch (e) { return tk; } };
+      let deadTk = ''; const LOST = 'Phiên đăng nhập gqtthc đã hết hạn — hãy tải lại trang gqtthc, đăng nhập lại VNeID rồi chạy lại';
+      const retry = async (fn, n) => { let le, bad = ''; for (let a = 0; a < n; a++) { try { return await fn(); } catch (e) { le = e; if (e && e.tk401) { if (e.tk401 === bad) deadTk = bad; bad = e.tk401; } else bad = ''; if (deadTk && deadTk === token()) throw new Error(LOST); if (a < n - 1) await new Promise(r => setTimeout(r, 800 + 1500 * a * a)); } } throw le; };
       let gAct = 0, gLim = 20, gReq = 0, gErr = 0, gOkRun = 0; const gDown = () => { gErr++; gOkRun = 0; gLim = Math.max(8, gLim - 4); }; const gUp = () => { gReq++; if (++gOkRun >= 25) { gOkRun = 0; gLim = Math.min(20, gLim + 2); } }; const gSt = () => ' · ' + gReq + ' lệnh gọi' + (gErr ? ', ' + gErr + ' lỗi' : '') + ', luồng ' + gLim + '/20'; const gQ = []; const gSlot = () => new Promise(res => { const go = () => { if (gAct < gLim) { gAct++; res(); } else gQ.push(go); }; go(); }); const gFree = () => { gAct--; const n = gQ.shift(); if (n) n(); };
-      const api = (path, body) => gSlot().then(() => fetch(G + path, { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })
-        .then(rr => { if (!rr.ok) throw new Error((rr.status === 401 || rr.status === 403) ? 'Phiên đăng nhập gqtthc đã hết hạn (HTTP ' + rr.status + ') — hãy đăng nhập lại gqtthc (VNeID) rồi chạy lại' : 'HTTP ' + rr.status); return rr.json(); })
-        .then(jj => { const d = jj && jj.data && jj.data.data; if (!Array.isArray(d)) throw new Error('gqtthc trả dữ liệu không đúng dạng'); gUp(); return d; })).catch(e => { gDown(); throw e; }).finally(gFree);
+      const api = (path, body) => gSlot().then(() => { const t = token(); if (deadTk && deadTk === t) throw new Error(LOST); return fetch(G + path, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })
+        .then(rr => { if (rr.status === 401) { const e = new Error(LOST); e.tk401 = t; throw e; } if (!rr.ok) throw new Error((rr.status === 401 || rr.status === 403) ? 'Phiên đăng nhập gqtthc đã hết hạn (HTTP ' + rr.status + ') — hãy đăng nhập lại gqtthc (VNeID) rồi chạy lại' : 'HTTP ' + rr.status); return rr.json(); })
+        .then(jj => { const d = jj && jj.data && jj.data.data; if (!Array.isArray(d)) throw new Error('gqtthc trả dữ liệu không đúng dạng'); gUp(); return d; }); }).catch(e => { gDown(); throw e; }).finally(gFree);
       /* Số của MỘT đảng bộ: lấy thẳng từ báo cáo theo-tthc (gqtthc đã gồm đơn vị trực thuộc, mỗi hồ sơ tính một lần).
          KHÔNG cộng từng chi bộ: hồ sơ chuyển sinh hoạt bị đếm lặp, tổng 103 đơn vị cao hơn số toàn tỉnh. */
       const three = async (uid, mo) => { const list = await api('theo-tthc', { tuThang: mo, denThang: mo, coQuanId: uid, page: 0, size: 1000 }); const o = {}; list.forEach(x => { o[Number(x.dvcId)] = [num(x.dangXuLy), num(x.daTuChoi), num(x.daXuLyXong)]; }); return o; };
@@ -52,6 +57,7 @@ function run03Bookmarklet(C){'use strict';
           await Promise.all(Array.from({ length: pass ? 3 : 10 }, async () => { while (next < queue.length) { const i = queue[next++];
             try { vals[i] = await retry(() => three(units[i][1], mo), 4); done++; prog[mo] = done + '/' + units.length + ' đơn vị'; } catch (e) { left.push(i); last = String(e && e.message || e).slice(0, 80); } } })); }
         /* thiếu dù chỉ một đơn vị thì không ghi tháng đó (tránh ghi số 0 giả) */
+        if (left.length && deadTk && deadTk === token()) throw new Error(LOST);
         if (left.length) throw new Error(left.length + ' đơn vị không lấy được (' + last + ')');
         const prov = await retry(() => three(PROV, mo), 4);
         ORDER.forEach(id => { byMonth[id][mo] = units.map((u, i) => { const v = vals[i][id] || [0, 0, 0]; return [u[0], v[0], v[1], v[2]]; });
@@ -70,6 +76,9 @@ function run03Bookmarklet(C){'use strict';
         t03[id] = Object.keys(acc).map(u => acc[u]);
         m03[id] = {}; months.filter(mo => sel.has(mo)).forEach(mo => { m03[id][mo] = (byMonth[id][mo] || []).map(r => [r[0], r[1], r[2], r[3]]); });
       });
+      /* Không lấy được tháng nào thì dừng tại đây, KHÔNG gửi gói rỗng lên Google Sheet (web giữ nguyên số và trạng thái của lần thành công trước). */
+      if (!got.some(Boolean)) { const why = [...new Set(Object.keys(errs).map(i => errs[i]))].join('; ') || 'không rõ lý do'; remember(false, why);
+        say('THẤT BẠI tháng ' + [...sel].map(m => +m.slice(0, 2)).join(', ') + ' — không lấy được số từ gqtthc, chưa ghi gì lên Sheet (số cũ giữ nguyên).\nLý do: ' + why + '\nmất ' + f1(performance.now() - T0) + gSt(), 'bad'); setTimeout(() => box.remove(), 60000); return; }
       say('Đang ghi lên Google Sheet…');
       const sync = 's3' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       await fetch(API03, { method: 'POST', mode: 'no-cors', body: new URLSearchParams({ payload: JSON.stringify(Object.assign({ action: 'tthc03', accessCode: code, syncId: sync, period: per + ' - ' + den, months03: m03, errors: errs }, monthsOnly ? { monthsOnly: true } : { tthc03: t03 })) }) });
@@ -86,20 +95,20 @@ function run03Bookmarklet(C){'use strict';
         if (ok && ok.last03 && ok.last03.syncId === sync && ok.last03.ok === false && /Mã truy cập/.test(ok.last03.error || '')) { try { localStorage.removeItem(K_03); } catch (e) {} throw new Error(ok.last03.error); }
         if (!(ok && ok.last03 && ok.last03.syncId === sync)) { ok = null; await new Promise(r => setTimeout(r, 800)); }
       }
-      if (!ok) { say('✓ Đã gửi, chưa xác nhận được. Kiểm tra Sheet "Theo dõi 03 thủ tục" (cần triển khai Apps Script bản mới).', 'bad'); setTimeout(() => box.remove(), 20000); return; }
+      if (!ok) { remember(false, 'Đã gửi nhưng chưa xác nhận được Google Sheet đã ghi'); say('✓ Đã gửi, chưa xác nhận được. Kiểm tra Sheet "Theo dõi 03 thủ tục" (cần triển khai Apps Script bản mới).', 'bad'); setTimeout(() => box.remove(), 20000); return; }
       try { if (ok.last03.ok !== false) localStorage.setItem(K_03, code); } catch (e) {}
       if (monthsOnly) { const Lm = ok.last03, mt = [...sel].map(m => +m.slice(0, 2)).join(', '); const errT = Object.keys(errs).length ? '\nLỗi lấy số: ' + Object.keys(errs).map(i => NAMES[i] + ' — ' + errs[i]).join('; ') : '';
         if (!Lm.monthsOnly) { say('Apps Script chưa là bản mới (chưa có chế độ chỉ-tháng): cần dán Tthc03.gs mới và Triển khai phiên bản mới.' + (Lm.error ? '\nLý do: ' + String(Lm.error).slice(0, 160) : ''), 'bad'); setTimeout(() => box.remove(), 30000); return; }
         const good = Lm.ok !== false && (Lm.months || 0) > 0 && !errT;
-        try { localStorage.setItem('tthc03.last', JSON.stringify({ t: Date.now(), ok: !!good })); } catch (e) {}
+        remember(good, [Lm.error, errT.replace('Lỗi lấy số: ', '')].filter(Boolean).join(' · '));
         say((good ? '✅ HOÀN THÀNH tháng ' + mt + ' — đã ghi ' + Lm.months + ' dòng vào tab tháng (tab cộng dồn giữ nguyên)' : 'THẤT BẠI tháng ' + mt + (Lm.error ? ' — ' + String(Lm.error).slice(0, 160) : ' — chưa ghi được dòng nào') + errT) + '\n' + (good ? '🕒 Xong lúc ' : '🕒 Kết thúc lúc ') + (() => { const d = new Date(), q = n => String(n).padStart(2, '0'); return q(d.getHours()) + ':' + q(d.getMinutes()) + ':' + q(d.getSeconds()) + ' ngày ' + q(d.getDate()) + '/' + q(d.getMonth() + 1) + '/' + d.getFullYear(); })() + ' · mất ' + f1(performance.now() - T0) + gSt() + ' · chi tiết xem tab NHAT KY 03' + (warns.length ? '\n⚠ Lệch so với toàn tỉnh:\n' + warns.join('\n') : ''), good ? 'ok' : 'bad'); setTimeout(() => box.remove(), good ? 25000 : 40000); return; }
       const L = ok.last03; Object.keys(L.tabs || {}).forEach(id => { const t = L.tabs[id]; if (t && t.ok === undefined) t.ok = !t.error && (t.hit || 0) > 0; if (t && t.total === undefined) t.total = (t.hit || 0) + (t.miss || 0); }); const line = id => { const t = (L.tabs || {})[id]; return t ? (t.ok ? '✅ ' + NAMES[id] + ': ' + t.hit + '/' + t.total + ' đơn vị' + (t.miss ? ' (không khớp ' + t.miss + ')' : '') : '❌ ' + NAMES[id] + ': ' + t.error) : '❔ ' + NAMES[id] + ': chưa rõ'; };
       const nOk = [10002, 10003, 10001].filter(id => (L.tabs || {})[id] && L.tabs[id].ok).length;
       const errTxt = (L.ok === false && L.error ? '\nLý do: ' + String(L.error).slice(0, 200) : '') + (Object.keys(errs).length ? '\nLỗi lấy số: ' + Object.keys(errs).map(i => NAMES[i] + ' — ' + errs[i]).join('; ') : '');
       const head = nOk === 3 ? '✅ HOÀN THÀNH 03 thủ tục — đã thay số cũ bằng số mới' : nOk === 0 ? '❌ THẤT BẠI — chưa cập nhật thủ tục nào' : '⚠ XONG MỘT PHẦN (' + nOk + '/3 thủ tục) — bấm lại để thử các thủ tục còn lỗi';
-      try { localStorage.setItem('tthc03.last', JSON.stringify({ t: Date.now(), ok: nOk === 3 })); } catch (e) {}
+      remember(nOk === 3, errTxt || 'Mới xong ' + nOk + '/3 thủ tục');
       say(head + errTxt + '\n' + (L.ok === false ? '' : [10002, 10003, 10001].map(line).join('\n')) + (Object.keys(dropped).length ? '\nĐã bỏ ' + Object.keys(dropped).length + ' dòng không phải đơn vị (chi bộ, cơ quan tỉnh…)' : '') + '\nLúc ' + L.at + ' · ' + f1(performance.now() - T0) + gSt() + ' · chi tiết xem tab NHAT KY', nOk === 3 ? 'ok' : 'bad');
       setTimeout(() => box.remove(), nOk === 3 ? 25000 : 40000);
-    } catch (e) { say('✕ ' + (e && e.message || e), 'bad'); setTimeout(() => box.remove(), 20000); }
+    } catch (e) { remember(false, e && e.message || e); say('✕ ' + (e && e.message || e), 'bad'); setTimeout(() => box.remove(), 20000); }
   })();
 }

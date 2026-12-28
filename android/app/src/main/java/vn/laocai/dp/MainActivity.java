@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     JSONObject hscx;
     JSONObject phanbo;
     boolean pbBusy = false;
+    boolean busy03 = false;
     Spinner monSp;
     TextView last03Tv;
 
@@ -88,8 +89,9 @@ public class MainActivity extends Activity {
             return;
         }
         boolean ok = this.sp.getBoolean("last03_ok", true);
+        String why = this.sp.getString("last03_msg", "");
         String f = new java.text.SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(new Date(t));
-        this.last03Tv.setText((ok ? "✅ Lần cuối: " : "⚠ Lần cuối (lỗi): ") + f);
+        this.last03Tv.setText((ok ? "✅ Lần cuối: " : "⚠ Lần cuối (lỗi): ") + f + (ok || why.isEmpty() ? "" : "\nLý do: " + why));
         this.last03Tv.setTextColor(ok ? -8586330 : -11654);
     }
 
@@ -109,7 +111,7 @@ public class MainActivity extends Activity {
                         JSONObject j = new JSONObject((String) o);
                         long t = j.optLong("t", 0L);
                         if (t > MainActivity.this.sp.getLong("last03_t", 0L)) {
-                            MainActivity.this.sp.edit().putLong("last03_t", t).putBoolean("last03_ok", j.optBoolean("ok", true)).apply();
+                            MainActivity.this.sp.edit().putLong("last03_t", t).putBoolean("last03_ok", j.optBoolean("ok", true)).putString("last03_msg", j.optString("msg", "")).apply();
                             MainActivity.this.updLast03();
                         }
                     } catch (Exception unused) {
@@ -1419,9 +1421,50 @@ public class MainActivity extends Activity {
             if (id.equals("phanbo")) {
                 watchPhanBo();
             }
+            if (id.equals("dong03")) {
+                watch03();
+            }
         } catch (Exception e) {
             say("⚠ Lỗi: " + e.getMessage());
         }
+    }
+
+    /* Chỉ cho màn hình tắt lại khi cả Phân bổ lẫn Đồng bộ 03 đều đã xong. */
+    void releaseScreen() {
+        if (!this.pbBusy && !this.busy03) {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    /* Giữ màn hình sáng khi Đồng bộ 03 đang chạy (bm/dong03.js đặt window.__dp03busy); trang tải lại hoặc quá 90 phút thì trả lại. */
+    void watch03() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (this.busy03) {
+            return;
+        }
+        this.busy03 = true;
+        final Handler h = new Handler();
+        final long t0 = System.currentTimeMillis();
+        h.postDelayed(new Runnable() {
+            int idle = 0;
+
+            @Override
+            public void run() {
+                final Runnable self = this;
+                MainActivity.this.web.evaluateJavascript("window.__dp03busy===1?1:0", new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        idle = "1".equals(v) ? 0 : idle + 1;
+                        if (idle >= 2 || System.currentTimeMillis() - t0 > 5400000L) {
+                            MainActivity.this.busy03 = false;
+                            MainActivity.this.releaseScreen();
+                        } else {
+                            h.postDelayed(self, 3000L);
+                        }
+                    }
+                });
+            }
+        }, 3000L);
     }
 
     /* Giữ màn hình sáng trong lúc lấy phân bổ; xong hoặc lỗi thì trả lại. Sai mật khẩu thì xóa mã đã lưu để lần sau hỏi lại. */
@@ -1451,7 +1494,7 @@ public class MainActivity extends Activity {
                         }
                         if (done || lost >= 20 || System.currentTimeMillis() - t0 > 1800000L) {
                             MainActivity.this.pbBusy = false;
-                            MainActivity.this.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                            MainActivity.this.releaseScreen();
                         } else {
                             h.postDelayed(self, 3000L);
                         }
