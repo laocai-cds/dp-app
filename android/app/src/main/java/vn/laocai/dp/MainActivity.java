@@ -433,6 +433,13 @@ public class MainActivity extends Activity {
                     MainActivity.this.run(MainActivity.this.phanbo);
                 }
             }), eq());
+            this.noBtn = btn("💰 Đồng bộ nợ", 0xFFB3121F, -1, new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    MainActivity.this.runNo();
+                }
+            });
+            pbRow.addView(this.noBtn, eq());
         }
         JSONArray optJSONArray = this.cfg.optJSONArray("xa");
         if (optJSONArray != null) {
@@ -978,7 +985,7 @@ public class MainActivity extends Activity {
                         String str2 = (String) it.next();
                         final String lbl = MainActivity.this.items.get(str2).optString("label");
                         String optString = jSONObject.optString(lbl, "");
-                        if (optString.equals("bad") && !MainActivity.this.retried.contains(str2)) {
+                        if (optString.equals("bad") && !MainActivity.this.noBusy && !MainActivity.this.retried.contains(str2)) {
                             // Lỗi lần đầu: tự chạy lại đúng 1 lần (chưa tính là xong)
                             MainActivity.this.retried.add(str2);
                             final String fid = str2;
@@ -1025,6 +1032,167 @@ public class MainActivity extends Activity {
             }
             handler.postDelayed(this, 1000L);
         }
+    }
+
+    /* ===== 💰 Đồng bộ nợ: từng tháng từ 10/2026 đến tháng này, chạy các xã có trang riêng trước rồi mới chạy ĐP Tỉnh Lào Cai
+       (Apps Script của trang tthc luôn lấy dòng của các xã này từ Sheet xã). Bước nào có đơn vị lỗi thì chạy lại các đơn vị đó đúng 1 lần. ===== */
+    boolean noBusy = false;
+    Button noBtn;
+    String noKeep = "";
+    long noT0 = 0;
+    ArrayList<String> noMon = new ArrayList<>();
+    ArrayList<String> noXa = new ArrayList<>();
+    ArrayList<String> noErr = new ArrayList<>();
+
+    static String noLabel(String ym) {
+        String[] p = ym.split("-");
+        return p[1] + "/" + p[0];
+    }
+
+    void runNo() {
+        if (this.noBusy) {
+            noEnd("■ Đã dừng đồng bộ nợ (đơn vị đang chạy dở sẽ chạy nốt)");
+            return;
+        }
+        String url = this.web.getUrl();
+        if (url == null || !url.startsWith("https://gqtthc.dcs.vn/")) {
+            say("Hãy mở và đăng nhập trang gqtthc.dcs.vn trước.");
+            return;
+        }
+        boolean all = !this.sp.getString("__all", "").isEmpty();
+        if (!all && this.sp.getString("code_tthc", "").isEmpty()) {
+            say("Chưa có mã đồng bộ. Bấm 🔑 Mã để nhập mã chung rồi bấm lại.");
+            return;
+        }
+        fillMonths();
+        this.noMon.clear();
+        this.noXa.clear();
+        this.noErr.clear();
+        for (int i = this.monVals.size() - 1; i >= 0; i--) {
+            String[] p = this.monVals.get(i).split("-");
+            if (Integer.parseInt(p[0]) * 12 + Integer.parseInt(p[1]) >= 2026 * 12 + 10) {
+                this.noMon.add(this.monVals.get(i));
+            }
+        }
+        for (String id : this.items.keySet()) {
+            if (!id.equals("tthc") && (all || !this.sp.getString("code_" + id, "").isEmpty())) {
+                this.noXa.add(id);
+            }
+        }
+        this.noKeep = this.selMonth;
+        this.noT0 = System.currentTimeMillis();
+        this.noBusy = true;
+        this.goBtn.setEnabled(false);
+        if (this.monSp != null) {
+            this.monSp.setEnabled(false);
+        }
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        noStep(0, null, false);
+    }
+
+    void noEnd(String msg) {
+        this.noBusy = false;
+        this.noT0 = 0;
+        this.selMonth = this.noKeep;
+        this.goBtn.setEnabled(true);
+        if (this.monSp != null) {
+            this.monSp.setEnabled(true);
+        }
+        this.noBtn.setText("💰 Đồng bộ nợ");
+        this.web.evaluateJavascript("window.__dpBatch=false;void 0", null);
+        releaseScreen();
+        new AlertDialog.Builder(this).setTitle("Đồng bộ nợ").setMessage(msg).setPositiveButton("Đóng", (DialogInterface.OnClickListener) null).show();
+    }
+
+    /* step chẵn: các xã của tháng thứ step/2; step lẻ: ĐP Tỉnh của tháng đó. only: chỉ chạy lại các đơn vị này (lần thử lại). */
+    void noStep(final int step, ArrayList<String> only, final boolean again) {
+        if (!this.noBusy) {
+            return;
+        }
+        if (step >= this.noMon.size() * 2) {
+            StringBuilder b = new StringBuilder();
+            for (String e : this.noErr) {
+                b.append("\n• ").append(e);
+            }
+            noEnd(this.noErr.isEmpty() ? "✅ Đã đồng bộ xong " + this.noMon.size() + " tháng. Mở trang tthc → Quản trị → Đơn vị còn nợ tiền để xem." : "⚠ Đã chạy hết các tháng, còn lỗi:" + b);
+            return;
+        }
+        final String mon = this.noMon.get(step / 2);
+        final ArrayList<String> ids = new ArrayList<>();
+        if (only != null) {
+            ids.addAll(only);
+        } else if (step % 2 == 0) {
+            ids.addAll(this.noXa);
+        } else {
+            ids.add("tthc");
+        }
+        if (ids.isEmpty()) {
+            noStep(step + 1, null, false);
+            return;
+        }
+        this.selMonth = mon;
+        this.noBtn.setText("⏳ " + noLabel(mon) + (step % 2 == 0 ? " · các xã" : " · toàn tỉnh") + "\nBấm để dừng");
+        /* bỏ hộp kết quả của bước trước để không đọc nhầm */
+        this.web.evaluateJavascript("[...document.body.children].forEach(e=>{if(e.style&&e.style.right==='14px'&&e.style.zIndex==='2147483647')e.remove()});void 0", null);
+        runSelected(ids);
+        final boolean one = ids.size() == 1;
+        if (one) {
+            this.web.evaluateJavascript("window.__dpBatch=true;void 0", null);
+        }
+        final long run = this.noT0;
+        final long t0 = System.currentTimeMillis();
+        final Handler h = new Handler();
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!MainActivity.this.noBusy || MainActivity.this.noT0 != run) {
+                    return;
+                }
+                final Runnable self = this;
+                MainActivity.this.web.evaluateJavascript((one ? "window.__dpBatch=true;" : "") + "JSON.stringify(window.__dpRes||{})", new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        if (!MainActivity.this.noBusy || MainActivity.this.noT0 != run) {
+                            return;
+                        }
+                        ArrayList<String> bad = new ArrayList<>();
+                        int wait = 0;
+                        try {
+                            JSONObject o = new JSONObject(new JSONTokener(v).nextValue().toString());
+                            for (String id : ids) {
+                                String r = o.optString(MainActivity.this.items.get(id).optString("label"), "");
+                                if (r.isEmpty()) {
+                                    wait++;
+                                }
+                                if (!r.equals("ok")) {
+                                    bad.add(id);
+                                }
+                            }
+                        } catch (Exception e) {
+                            wait = ids.size();
+                            bad.clear();
+                            bad.addAll(ids);
+                        }
+                        if (wait > 0 && System.currentTimeMillis() - t0 < 420000L) {
+                            h.postDelayed(self, 2000L);
+                            return;
+                        }
+                        if (!bad.isEmpty() && !again) {
+                            noStep(step, bad, true);
+                            return;
+                        }
+                        if (!bad.isEmpty()) {
+                            StringBuilder b = new StringBuilder("Tháng " + noLabel(mon) + ": ");
+                            for (int i = 0; i < bad.size(); i++) {
+                                b.append(i > 0 ? ", " : "").append(MainActivity.this.items.get(bad.get(i)).optString("label"));
+                            }
+                            MainActivity.this.noErr.add(b.toString());
+                        }
+                        noStep(step + 1, null, false);
+                    }
+                });
+            }
+        }, 3000L);
     }
 
     void runSelected(ArrayList<String> arrayList) {
@@ -1431,7 +1599,7 @@ public class MainActivity extends Activity {
 
     /* Chỉ cho màn hình tắt lại khi cả Phân bổ lẫn Đồng bộ 03 đều đã xong. */
     void releaseScreen() {
-        if (!this.pbBusy && !this.busy03) {
+        if (!this.pbBusy && !this.busy03 && !this.noBusy) {
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
     }
