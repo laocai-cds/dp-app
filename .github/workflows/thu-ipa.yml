@@ -1,7 +1,7 @@
 name: Biên dịch thử IPA (không phát hành)
 on:
   push:
-    branches: [preview-sua-iphone]
+    branches: [preview-iphone-2]
 permissions:
   contents: read
 jobs:
