@@ -35,6 +35,7 @@ function run03Bookmarklet(C){'use strict';
       if (!sel.size) { say('Không có tháng hợp lệ (' + first + '–' + cm + ').', 'bad'); setTimeout(() => box.remove(), 6000); return; }
       /* CHẾ ĐỘ CHỈ-THÁNG: chọn tháng đã qua (không gồm tháng hiện tại) thì chỉ lấy đúng tháng đó và chỉ ghi vào tab tháng ("03 THANG mm-yyyy"), không đụng tab cộng dồn → nhanh hơn nhiều. Cần Apps Script Tthc03.gs bản có monthsOnly. */
       const monthsOnly = true; /* luôn chỉ chạy đúng tháng đã chọn (kể cả tháng hiện tại): không lấy lại tháng khác, không đụng 3 tab cộng dồn */
+      { /* tháng của năm trước (sang năm mới vẫn đồng bộ được tháng 12/2026…) */ const pm = /^(\d{4})-(\d{1,2})$/.exec(String(window.__dpMonth || '')); if (pm && +pm[1] < y && +pm[1] * 12 + +pm[2] >= 2026 * 12 + 10) { const v = p2(+pm[2]) + '/' + pm[1]; months = [v]; sel.clear(); sel.add(v); } }
       if (monthsOnly) { months = months.filter(m => sel.has(m)); per = months[0]; den = months[months.length - 1]; }
       const dropped = {};
       /* Đọc token mới nhất cho từng lệnh gọi (trang có thể vừa tự làm mới token giữa chừng). HTTP 401 hai lần liền với cùng một token = hết phiên: dừng ngay, không thử lại hàng trăm lệnh. */
