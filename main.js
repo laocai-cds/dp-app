@@ -734,15 +734,35 @@ function monList(sel,old,now){now=now||new Date();const s=monSel(Array.isArray(s
   for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1),m=d.getFullYear()+'-'+(d.getMonth()+1);if(s[0]==='all'?d>=new Date(2026,9,1):(s.includes(m)||(m===cur&&s.includes('cur'))))out.push(m)}return out}
 const mTag=(ms,i)=>ms.length>1?' ['+(i+1)+'/'+ms.length+'] '+ms[i].replace(/^(\d{4})-(\d+)$/,'$2/$1'):'';
 
-/* ===== 💰 Đồng bộ nợ (tự động và bấm tay): từng tháng đã chọn, chạy các xã có trang riêng trước rồi mới chạy ĐP Tỉnh Lào Cai,
-   vì Apps Script của trang tthc luôn lấy dòng của các xã này từ Sheet xã: xã chưa đồng bộ thì nợ của xã không được trừ. Tất cả chạy ở cửa sổ ẩn. ===== */
+/* ===== 💰 Đồng bộ nợ (tự động và bấm tay), chạy ở cửa sổ ẩn, 2 bước:
+   Bước 1: ĐP Tỉnh Lào Cai lấy ĐỦ 103 đơn vị của từng tháng đã chọn, để số chung lên trang tthc sớm nhất.
+   Bước 2: Apps Script của trang tthc luôn thay dòng các xã có trang riêng bằng số trong Sheet xã, nên xã nào có số trên gqtthc khác lần lấy trước
+   thì mới chạy lại nút ĐP của xã đó, rồi lấy lại toàn tỉnh tháng ấy. Xã không đổi thì bỏ qua. ===== */
 let noWait=false;
 const noSel=a=>{a=[...new Set((Array.isArray(a)?a:[]).filter(v=>v==='all'||v==='cur'||/^\d{4}-\d{1,2}$/.test(v)))].slice(0,14);return !a.length||a.includes('all')?['all']:a};
 /* danh sách tháng thật, cũ trước mới sau; từ 10/2026 và trong 12 tháng gần nhất (bằng danh sách tháng của nút ĐP) */
 const noMonths=(sel,now)=>monList(noSel(sel),'',now).filter(m=>{const a=m.split('-');return a[0]*12+ +a[1]>=2026*12+10});
+/* Số của từng xã trong bảng theo dõi đảng phí toàn tỉnh của gqtthc (một lệnh gọi mỗi tháng): {id: 'tổng ĐV|miễn|đã nộp|chưa nộp|khai|nộp'}. Lỗi thì trả {} → coi như mọi xã đều cần chạy. */
+async function noPrint(ids,month){
+  const [y,m]=month.split('-').map(Number),mm=String(m).padStart(2,'0'),body={kyNopStart:'01/'+mm+'/'+y,kyNopEnd:new Date(y,m,0).getDate()+'/'+mm+'/'+y,parentId:2122408,hasChildren:true,page:1,size:500};
+  const js="(async()=>{const tk=localStorage.getItem('token');if(!tk)return[];const ac=new AbortController(),to=setTimeout(()=>ac.abort(),90000);try{const r=await fetch('https://gateway-gqtthc.dcs.vn/report/dashboard/danh-sach-theo-doi-dang-phi',{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify("+JSON.stringify(body)+")});if(!r.ok)return[];const j=await r.json();return(j.data||[]).map(x=>[x.tenDonVi,[x.tongSoLuongDangVien,x.soLuongDangVienMienGiam,x.tongSoHoSoDaDuyetDaNop,x.tongSoHoSoDaDuyetChuaNop,x.tongSoTienDaKhaiBao,x.tongSoTienDaNop].join('|')])}catch(e){return[]}finally{clearTimeout(to)}})()";
+  let L=[];try{L=await view.webContents.executeJavaScript(js)||[]}catch(_){}
+  const M=new Map(L.map(a=>[normName(a[0]),a[1]])),out={};
+  ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id),n=normName(String(x&&x.label||'').replace(/^ĐP\s*/,''));const v=M.get('dang bo xa '+n)||M.get('dang bo phuong '+n);if(v)out[id]=v});
+  return out;
+}
+let noTick=null;
 async function runNo(months,label){
-  const seq=stopSeq,stopped=()=>stopSeq!==seq,nm=m=>m.replace(/^(\d+)-(\d+)$/,'$2/$1'),t0=Date.now(),okM=[],bad=[];
-  const fin=(r,t)=>{recRes('nodp',r);say(t);log(t);tipSet(t);return t};
+  /* đồng hồ: mỗi giây gửi lại dòng trạng thái kèm tổng thời gian đã chạy */
+  let cur='';const T=Date.now(),dur=()=>{const n=Math.floor((Date.now()-T)/1000);return(n>=60?Math.floor(n/60)+' phút ':'')+n%60+' giây'};
+  const live=()=>{try{win.webContents.send('nolive',{t:cur,d:dur()})}catch(_){}};
+  clearInterval(noTick);noTick=setInterval(live,1000);
+  try{return await runNoCore(months,label,t=>{cur=t;live();tipSet(t)},dur)}
+  finally{clearInterval(noTick);noTick=null;try{win.webContents.send('nolive',null)}catch(_){}}
+}
+async function runNoCore(months,label,say1,dur){
+  const seq=stopSeq,stopped=()=>stopSeq!==seq,nm=m=>m.replace(/^(\d+)-(\d+)$/,'$2/$1'),okM=[],bad=[];
+  const fin=(r,t)=>{try{win.webContents.send('nolive',null)}catch(_){}clearInterval(noTick);recRes('nodp',r);say(t);log(t);tipSet(t);return t};
   if(!months.length)return fin({err:'chưa chọn tháng'},'⚠ '+label+': chưa chọn tháng');
   let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}
   if(!tok)return fin({err:'chưa đăng nhập gqtthc'},'⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng');
@@ -755,30 +775,46 @@ async function runNo(months,label){
         if(w._light&&!stopped()&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();await workerFull(w);r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}))}
         out[id]=r}
     }finally{if(w){try{w.destroy()}catch(_){}}}return out};
-  for(let i=0;i<months.length&&!stopped();i++){
-    const mo=months[i],head=label+' ['+(i+1)+'/'+months.length+'] tháng '+nm(mo),rm=readRM();
-    const xaRun=async ids=>rm.mode==='par'&&ids.length>1?runPool(ids,mo,rm.conc,(d,t,l)=>say(head+' · các xã ('+d+'/'+t+') '+l)):seqRun(ids,mo,l=>say(head+' · '+l+'…'));
-    batchStop=false;
-    if(xa.length){
-      const out=await xaRun(xa);if(stopped())break;
-      let f=xa.filter(id=>!out[id]||out[id].result!=='done'),re=f.filter(id=>!(out[id]&&out[id].need));
-      if(re.length){const o2=await xaRun(re);if(stopped())break;Object.assign(out,o2);f=xa.filter(id=>!out[id]||out[id].result!=='done')} /* lỗi thì thử lại đúng 1 lần */
-      if(f.length)bad.push('tháng '+nm(mo)+': '+f.map(id=>lab(id)+' ('+why(out[id])+')').join(', '));
-    }
-    let r=(await seqRun(['tthc'],mo,()=>say(head+' · toàn tỉnh…'))).tthc;
-    if(!stopped()&&(!r||(r.result!=='done'&&!r.need)))r=(await seqRun(['tthc'],mo,()=>say(head+' · toàn tỉnh (thử lại)…'))).tthc;
-    if(stopped())break;
-    if(r&&r.result==='done')okM.push(nm(mo));else bad.push('tháng '+nm(mo)+': toàn tỉnh ('+why(r)+')');
+  const n=months.length,tinh=async(mo,head)=>{ /* toàn tỉnh 103 đơn vị; lỗi thì thử lại đúng 1 lần */
+    try{win.webContents.send('parunit',{reset:true,list:[{id:'tthc',label:'Toàn tỉnh 103 đơn vị · tháng '+nm(mo)}]})}catch(_){}
+    const chip=(st,m)=>{try{win.webContents.send('parunit',{id:'tthc',label:'Toàn tỉnh 103 đơn vị · tháng '+nm(mo),s:st,t:hms(),m:String(m||'').slice(0,80)})}catch(_){}};
+    chip('run');let r=(await seqRun(['tthc'],mo,()=>say1(head+' · toàn tỉnh 103 đơn vị'))).tthc;
+    if(!stopped()&&(!r||(r.result!=='done'&&!r.need)))r=(await seqRun(['tthc'],mo,()=>say1(head+' · toàn tỉnh 103 đơn vị (thử lại)'))).tthc;
+    const ok=!!r&&r.result==='done';chip(ok?'ok':stopped()?'stop':'bad',ok?'':why(r));return ok?null:why(r)};
+  const err={};
+  for(let i=0;i<n&&!stopped();i++){ /* Bước 1 */
+    const e=await tinh(months[i],label+' · Bước 1/2 ['+(i+1)+'/'+n+'] tháng '+nm(months[i]));if(stopped())break;
+    if(e)err[months[i]]=e;else{okM.push(nm(months[i]));log(label+': tháng '+nm(months[i])+' đã lấy toàn tỉnh 103 đơn vị ('+dur()+')')}
   }
-  const st=stopped(),sec=Math.round((Date.now()-t0)/1000),t=(bad.length?'⚠ ':st?'■ ':'✅ ')+label+(st?' đã dừng':' xong')+': '+okM.length+'/'+months.length+' tháng'+(okM.length?' ('+okM.join(', ')+')':'')+(bad.length?' · lỗi '+bad.join('; '):'')+' · '+(sec>=60?Math.floor(sec/60)+' phút ':'')+sec%60+' giây';
+  let xaN=0,skipN=0;
+  for(let i=0;i<n&&!stopped()&&xa.length;i++){ /* Bước 2 */
+    const mo=months[i],head=label+' · Bước 2/2 ['+(i+1)+'/'+n+'] tháng '+nm(mo),rm=readRM(),key=id=>'no:'+id+'@'+mo;
+    say1(head+' · kiểm tra xã nào có số thay đổi');
+    const fp=await noPrint(xa,mo),old=readFp();if(stopped())break;
+    const need=xa.filter(id=>{const o=old[key(id)];return!(fp[id]&&o&&o.fp===fp[id]&&Date.now()-(o.full||0)<24*3600e3)});
+    skipN+=xa.length-need.length;if(!need.length)continue;
+    const xaRun=async ids=>rm.mode==='par'&&ids.length>1?runPool(ids,mo,rm.conc,(d,t,l)=>say1(head+' · xã có trang riêng ('+d+'/'+t+') '+l)):seqRun(ids,mo,l=>say1(head+' · '+l));
+    batchStop=false;
+    const out=await xaRun(need);if(stopped())break;
+    let f=need.filter(id=>!out[id]||out[id].result!=='done');const re=f.filter(id=>!(out[id]&&out[id].need));
+    if(re.length){Object.assign(out,await xaRun(re));if(stopped())break;f=need.filter(id=>!out[id]||out[id].result!=='done')} /* lỗi thì thử lại đúng 1 lần */
+    if(f.length)bad.push('tháng '+nm(mo)+': '+f.map(id=>lab(id)+' ('+why(out[id])+')').join(', '));
+    const done=need.filter(id=>!f.includes(id));xaN+=done.length;if(!done.length)continue;
+    const e=await tinh(mo,head+' · cập nhật lại');if(stopped())break;
+    if(e){err[mo]=e;continue}
+    delete err[mo];if(!okM.includes(nm(mo)))okM.push(nm(mo));
+    const sv=readFp();done.forEach(id=>{if(fp[id])sv[key(id)]={fp:fp[id],full:Date.now()}});writeFp(sv);
+  }
+  Object.keys(err).forEach(m=>bad.push('tháng '+nm(m)+': toàn tỉnh ('+err[m]+')'));
+  const st=stopped(),t=(bad.length?'⚠ ':st?'■ ':'✅ ')+label.replace(/^💰\s*/,'')+(st?' đã dừng':' xong')+': 103 đơn vị × '+okM.length+'/'+n+' tháng'+(okM.length?' ('+okM.join(', ')+')':'')+(xaN||skipN?' · xã có trang riêng: lấy lại '+xaN+', không đổi '+skipN:'')+(bad.length?' · lỗi '+bad.join('; '):'')+' · tổng '+dur();
   return fin(st?{result:'stop'}:bad.length?{result:'fail',msg:bad.join('; ')}:{result:'done',msg:okM.join(', ')},t);
 }
 /* Nút 💰 Đồng bộ nợ: chờ lượt lấy đảng phí tự động đang chạy (nếu có) xong rồi chạy ngay */
 ipcMain.handle('no:run',async(e,sel)=>{
   if(noWait)return'⚠ Đồng bộ nợ đang chờ tới lượt';
-  const seq=stopSeq;noWait=true;
-  try{while(schedBusy){if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';say('💰 Đồng bộ nợ: chờ lượt tự động đang chạy xong rồi chạy ngay…');await new Promise(r=>setTimeout(r,1000))}
-    if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';schedBusy=true}finally{noWait=false}
+  const seq=stopSeq,w0=Date.now();noWait=true;
+  try{while(schedBusy){if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';try{win.webContents.send('nolive',{t:'💰 Đồng bộ nợ: chờ lượt tự động đang chạy xong rồi chạy ngay',d:Math.floor((Date.now()-w0)/1000)+' giây'})}catch(_){}await new Promise(r=>setTimeout(r,1000))}
+    if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';schedBusy=true}finally{noWait=false;try{win.webContents.send('nolive',null)}catch(_){}}
   try{const s=readSched();s.lastEveryNo=Date.now();writeSched(s);return await runNo(noMonths(sel),'💰 Đồng bộ nợ')}finally{schedBusy=false}
 });
 function tickSched(){
@@ -811,7 +847,7 @@ function tickSched(){
   /* tự động Đồng bộ nợ: dùng chung khoá schedBusy với lượt lấy đảng phí nên hai lượt không chạy chồng nhau; đặt TRƯỚC lượt đảng phí để lượt 5 phút/lần không chiếm chỗ mãi */
   if(s.everyNoOn&&!schedBusy&&!noWait&&Date.now()-lastActive>180000&&Date.now()-(s.lastEveryNo||0)>=Math.max(15,+s.everyNoMins||60)*60000){
     s.lastEveryNo=Date.now();writeSched(s);schedBusy=true;
-    runNo(noMonths(s.everyNoMonths),'🔁 Tự động đồng bộ nợ').catch(e=>log('Đồng bộ nợ lỗi: '+(e&&e.message||e))).finally(()=>{schedBusy=false});return}
+    runNo(noMonths(s.everyNoMonths),'🔁 Tự động đồng bộ nợ').then(t=>{if(/chưa đăng nhập/.test(t)){const z=readSched();z.lastEveryNo=Date.now()-Math.max(0,(Math.max(15,+z.everyNoMins||60)-5)*60000);writeSched(z)}}).catch(e=>log('Đồng bộ nợ lỗi: '+(e&&e.message||e))).finally(()=>{schedBusy=false});return}
   if(noWait)return; /* đang có người bấm 💰 Đồng bộ nợ chờ tới lượt */
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
