@@ -25,7 +25,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}td,th{border:1px soli
 <section class="p" data-t="Đảng phí"><h2>Hàng Đảng phí (chạy tay)</h2><table>
 <tr><th>Lấy dữ liệu xã</th><td>Tích xã (hoặc <b>Tất cả</b>) → chọn <b>Tháng</b> → <span class="t g">▶ Lấy dữ liệu các xã đã chọn</span></td></tr>
 <tr><th>Cách chạy</th><td><b>Lần lượt</b>: ổn định. <b>Đồng thời</b>: nhanh hơn, dễ báo chậm khi gqtthc bận.</td></tr>
-<tr><th>Đồng bộ nợ</th><td><b>💰 Đồng bộ nợ</b>: lấy lại số đảng phí từ tháng 10/2026 đến tháng này, từng tháng một: các xã có trang riêng trước, rồi toàn tỉnh. Chạy trước khi xem <b>Đơn vị còn nợ tiền</b> trên trang tthc (Quản trị → Thu đảng phí) để người đã nộp bù được trừ khỏi danh sách nợ. Xếp hạng các tháng đã chốt không đổi.</td></tr>
+<tr><th>Đồng bộ nợ</th><td><b>💰 Đồng bộ nợ ngay</b> (khối TỰ ĐỘNG): chạy ngay cho các tháng đang tích ở dòng <b>Tự động Đồng bộ nợ</b> (mặc định tất cả, từ 10/2026), từng tháng một: các xã có trang riêng trước, rồi toàn tỉnh. Chạy trước khi xem <b>Đơn vị còn nợ tiền</b> trên trang tthc (Quản trị → Thu đảng phí) để người đã nộp bù được trừ khỏi danh sách nợ. Xếp hạng các tháng đã chốt không đổi.</td></tr>
 <tr><th>Theo dõi phân bổ</th><td><span class="t pu">📊 Theo dõi phân bổ</span>: lấy bảng phân bổ kèm đơn vị con của tháng đã chọn, lưu lên Sheet; xem trên trang tthc (Quản trị).</td></tr>
 <tr><th>Xã lỗi / dừng</th><td><span class="t b">↻ Chạy lại đơn vị lỗi</span> · <b>■ Dừng</b> khi đang chạy tay.</td></tr>
 <tr><th>Thêm xã mới</th><td>Kéo nút ĐP trên website xã thả vào cửa sổ, hoặc <b>Công cụ → Thiết lập → ➕ Thêm xã</b>.</td></tr></table></section>
@@ -34,8 +34,9 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}td,th{border:1px soli
 <li>App dùng lại kết quả 60 phút cho nhanh. Cần số mới ngay: <span class="t k">⚡ Lấy mới ngay</span> (10–15 phút). Đổi mã: <span class="t k">🔑 Đổi mã 03</span>.</li>
 <li><span class="t b">📥 Hồ sơ chờ xử lý</span>: đẩy danh sách hồ sơ đang chờ lên Sheet cho cảnh báo hồ sơ tồn (không phụ thuộc tháng).</li></ul></section>
 <section class="p" data-t="Tự động"><h2>Khối TỰ ĐỘNG</h2><ul>
-<li>Có 4 dòng: <b>đảng phí</b>, <b>03 thủ tục</b>, <b>Theo dõi phân bổ</b> (mỗi dòng có <b>tháng</b> + <b>số phút</b> riêng) và <b>Hồ sơ chờ xử lý</b> (chỉ số phút).</li>
+<li>Có 5 dòng: <b>đảng phí</b>, <b>03 thủ tục</b>, <b>Theo dõi phân bổ</b>, <b>Đồng bộ nợ</b> (mỗi dòng có <b>tháng</b> + <b>số phút</b> riêng) và <b>Hồ sơ chờ xử lý</b> (chỉ số phút).</li>
 <li>Tích ô là <b>chạy ngay lượt đầu</b>, sau đó cứ đủ số phút lại chạy. Chọn <b>“Tháng hiện tại (tự đổi)”</b> để tự theo tháng mới.</li>
+<li><b>Đồng bộ nợ</b>: tích <b>Tất cả các tháng</b> (từ 10/2026, tự thêm tháng mới) hoặc chọn từng tháng; số phút nên từ 60. Lượt này xếp hàng với lượt đảng phí, không chạy chồng nhau.</li>
 <li>03, phân bổ, hồ sơ chạy <b>ngầm, song song</b>; xem kết quả ở <b>Xem nhật ký</b>. Số phút nên: đảng phí 20–30, 03 từ 60, phân bổ từ 60.</li>
 <li><span class="t b">■ Dừng lượt tự động</span> dừng các lượt đang chạy; muốn ngừng hẳn thì bỏ tích ô.</li></ul>
 <div class="warn">Điều kiện: máy bật, app đang mở (thu nhỏ được) và đã đăng nhập gqtthc.</div></section>

@@ -147,7 +147,7 @@ ipcMain.handle('help:open',()=>{
   helpWin.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\//.test(url))shell.openExternal(url);return{action:'deny'}});
   helpWin.webContents.on('will-navigate',(e,u)=>{if(!u.startsWith('file:')){e.preventDefault();if(/^https:\/\//.test(u))shell.openExternal(u)}});
   helpWin.on('closed',()=>{helpWin=null});return true});
-ipcMain.handle('bar',(e,h)=>{const n=Math.round(Math.min(Math.max(+h||0,60),520));if(n!==BAR){BAR=n;try{layout()}catch(_){}}return true});
+ipcMain.handle('bar',(e,h)=>{const n=Math.round(Math.min(Math.max(+h||0,60),600));if(n!==BAR){BAR=n;try{layout()}catch(_){}}return true});
 function layout(){const [w,h]=win.getContentSize();view.setBounds({x:0,y:BAR,width:w,height:Math.max(100,h-BAR)})}
 /* hộp xổ chọn đơn vị: một khung nổi nằm trên khung gqtthc (như danh sách chọn trong APK) */
 let pop=null,popAt=0;
@@ -580,7 +580,7 @@ ipcMain.handle('runWait',async(e,{id,month,code,api,fresh})=>{fresh03=!!fresh;tr
 
 /* ===== Hẹn giờ tự chạy hằng ngày ===== */
 const schedFile=()=>path.join(app.getPath('userData'),'schedule.json');
-const readSched=()=>{try{return Object.assign({enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0},JSON.parse(fs.readFileSync(schedFile(),'utf8')))}catch(e){return{enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0}}};
+const readSched=()=>{try{return Object.assign({enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:60,everyNoMonths:['all'],lastEveryNo:0},JSON.parse(fs.readFileSync(schedFile(),'utf8')))}catch(e){return{enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:60,everyNoMonths:['all'],lastEveryNo:0}}};
 const writeSched=o=>fs.writeFileSync(schedFile(),JSON.stringify(o));
 let blockId=null,schedBusy=false,busy03=false,busyPb=false,busyHs=false,busyS02=false;
 const anyBusy=()=>schedBusy||busy03||busyPb||busyHs||busyS02;
@@ -603,8 +603,8 @@ async function runAutoPar(id,label,month){
 }
 function applySched(){const s=readSched();
   const keepOn=readKeep().on;
-  if((keepOn||s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn)&&blockId===null)blockId=powerSaveBlocker.start('prevent-app-suspension');
-  if(!keepOn&&!s.enabled&&!s.everyOn&&!s.every03On&&!s.everyPbOn&&!s.everyHsOn&&blockId!==null){powerSaveBlocker.stop(blockId);blockId=null}
+  if((keepOn||s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn||s.everyNoOn)&&blockId===null)blockId=powerSaveBlocker.start('prevent-app-suspension');
+  if(!keepOn&&!s.enabled&&!s.everyOn&&!s.every03On&&!s.everyPbOn&&!s.everyHsOn&&!s.everyNoOn&&blockId!==null){powerSaveBlocker.stop(blockId);blockId=null}
   try{app.setLoginItemSettings({openAtLogin:!!s.openAtLogin})}catch(e){}}
 const say=t=>{try{win.webContents.send('status',t)}catch(e){}tipSet(String(t).replace(/\s+/g,' '))};
 const logFile=()=>path.join(app.getPath('userData'),'lich-chay.log');
@@ -728,6 +728,54 @@ async function reconcileS02(label){
 }
 ipcMain.handle('reconcile',async()=>reconcileS02('Đối chiếu S02'));
 const pbMonthList=s=>{const a=(Array.isArray(s.everyPbMonths)?s.everyPbMonths:[]).filter(v=>v==='cur'||/^\d{4}-\d{1,2}$/.test(v));if(a.length)return a;return[/^\d{4}-\d{1,2}$/.test(s.everyPbMonth||'')?s.everyPbMonth:'cur']};
+/* ===== 💰 Đồng bộ nợ (tự động và bấm tay): từng tháng đã chọn, chạy các xã có trang riêng trước rồi mới chạy ĐP Tỉnh Lào Cai,
+   vì Apps Script của trang tthc luôn lấy dòng của các xã này từ Sheet xã: xã chưa đồng bộ thì nợ của xã không được trừ. Tất cả chạy ở cửa sổ ẩn. ===== */
+let noWait=false;
+const noSel=a=>{a=[...new Set((Array.isArray(a)?a:[]).filter(v=>v==='all'||v==='cur'||/^\d{4}-\d{1,2}$/.test(v)))].slice(0,14);return !a.length||a.includes('all')?['all']:a};
+/* danh sách tháng thật, cũ trước mới sau; từ 10/2026 và trong 12 tháng gần nhất (bằng danh sách tháng của nút ĐP) */
+function noMonths(sel,now){now=now||new Date();const all=[];for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);if(d>=new Date(2026,9,1))all.push(d.getFullYear()+'-'+(d.getMonth()+1))}
+  const s=noSel(sel);if(s[0]==='all')return all;const cur=now.getFullYear()+'-'+(now.getMonth()+1);return all.filter(m=>s.includes(m)||(m===cur&&s.includes('cur')))}
+async function runNo(months,label){
+  const seq=stopSeq,stopped=()=>stopSeq!==seq,nm=m=>m.replace(/^(\d+)-(\d+)$/,'$2/$1'),t0=Date.now(),okM=[],bad=[];
+  const fin=(r,t)=>{recRes('nodp',r);say(t);log(t);tipSet(t);return t};
+  if(!months.length)return fin({err:'chưa chọn tháng'},'⚠ '+label+': chưa chọn tháng');
+  let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}
+  if(!tok)return fin({err:'chưa đăng nhập gqtthc'},'⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng');
+  const xa=cfg.xa.filter(x=>!x.own&&!x.extra&&x.id!=='tthc').map(x=>x.id),lab=id=>((cfg.xa.find(v=>v.id===id)||{}).label||id).replace(/^ĐP\s*/,'');
+  const why=r=>String(r&&(r.err||r.msg||(r.need&&'chưa có mã đồng bộ'))||'không có kết quả').slice(0,60);
+  const seqRun=async(ids,mo,note)=>{const out={};let w=null;try{w=await openWorker();
+      for(const id of ids){if(stopped())break;note(lab(id));
+        if(!w){out[id]={err:'không mở được cửa sổ chạy ẩn'};continue}
+        let r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}));
+        if(w._light&&!stopped()&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();await workerFull(w);r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}))}
+        out[id]=r}
+    }finally{if(w){try{w.destroy()}catch(_){}}}return out};
+  for(let i=0;i<months.length&&!stopped();i++){
+    const mo=months[i],head=label+' ['+(i+1)+'/'+months.length+'] tháng '+nm(mo),rm=readRM();
+    const xaRun=async ids=>rm.mode==='par'&&ids.length>1?runPool(ids,mo,rm.conc,(d,t,l)=>say(head+' · các xã ('+d+'/'+t+') '+l)):seqRun(ids,mo,l=>say(head+' · '+l+'…'));
+    batchStop=false;
+    if(xa.length){
+      const out=await xaRun(xa);if(stopped())break;
+      let f=xa.filter(id=>!out[id]||out[id].result!=='done'),re=f.filter(id=>!(out[id]&&out[id].need));
+      if(re.length){const o2=await xaRun(re);if(stopped())break;Object.assign(out,o2);f=xa.filter(id=>!out[id]||out[id].result!=='done')} /* lỗi thì thử lại đúng 1 lần */
+      if(f.length)bad.push('tháng '+nm(mo)+': '+f.map(id=>lab(id)+' ('+why(out[id])+')').join(', '));
+    }
+    let r=(await seqRun(['tthc'],mo,()=>say(head+' · toàn tỉnh…'))).tthc;
+    if(!stopped()&&(!r||(r.result!=='done'&&!r.need)))r=(await seqRun(['tthc'],mo,()=>say(head+' · toàn tỉnh (thử lại)…'))).tthc;
+    if(stopped())break;
+    if(r&&r.result==='done')okM.push(nm(mo));else bad.push('tháng '+nm(mo)+': toàn tỉnh ('+why(r)+')');
+  }
+  const st=stopped(),sec=Math.round((Date.now()-t0)/1000),t=(bad.length?'⚠ ':st?'■ ':'✅ ')+label+(st?' đã dừng':' xong')+': '+okM.length+'/'+months.length+' tháng'+(okM.length?' ('+okM.join(', ')+')':'')+(bad.length?' · lỗi '+bad.join('; '):'')+' · '+(sec>=60?Math.floor(sec/60)+' phút ':'')+sec%60+' giây';
+  return fin(st?{result:'stop'}:bad.length?{result:'fail',msg:bad.join('; ')}:{result:'done',msg:okM.join(', ')},t);
+}
+/* Nút 💰 Đồng bộ nợ: chờ lượt lấy đảng phí tự động đang chạy (nếu có) xong rồi chạy ngay */
+ipcMain.handle('no:run',async(e,sel)=>{
+  if(noWait)return'⚠ Đồng bộ nợ đang chờ tới lượt';
+  const seq=stopSeq;noWait=true;
+  try{while(schedBusy){if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';say('💰 Đồng bộ nợ: chờ lượt tự động đang chạy xong rồi chạy ngay…');await new Promise(r=>setTimeout(r,1000))}
+    if(stopSeq!==seq)return'■ Đã huỷ Đồng bộ nợ';schedBusy=true}finally{noWait=false}
+  try{const s=readSched();s.lastEveryNo=Date.now();writeSched(s);return await runNo(noMonths(sel),'💰 Đồng bộ nợ')}finally{schedBusy=false}
+});
 function tickSched(){
   const s=readSched();
   /* tự động Đồng bộ 03 thủ tục (tháng hiện tại): cứ mỗi N phút */
@@ -755,6 +803,11 @@ function tickSched(){
         try{await runAutoPar('b02','🗓 Biểu B02 hằng ngày',null)}catch(_){}
         if(stopSeq!==seq){log('Sổ S05 hằng ngày: bỏ qua vì đã bấm Dừng');return}
         await runAutoPar('s02','🗓 Sổ S05 hằng ngày',null)})().catch(()=>{}).finally(()=>{busyS02=false})}}
+  /* tự động Đồng bộ nợ: dùng chung khoá schedBusy với lượt lấy đảng phí nên hai lượt không chạy chồng nhau; đặt TRƯỚC lượt đảng phí để lượt 5 phút/lần không chiếm chỗ mãi */
+  if(s.everyNoOn&&!schedBusy&&!noWait&&Date.now()-lastActive>180000&&Date.now()-(s.lastEveryNo||0)>=Math.max(15,+s.everyNoMins||60)*60000){
+    s.lastEveryNo=Date.now();writeSched(s);schedBusy=true;
+    runNo(noMonths(s.everyNoMonths),'🔁 Tự động đồng bộ nợ').catch(e=>log('Đồng bộ nợ lỗi: '+(e&&e.message||e))).finally(()=>{schedBusy=false});return}
+  if(noWait)return; /* đang có người bấm 💰 Đồng bộ nợ chờ tới lượt */
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
   if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
     s.lastEvery=Date.now();writeSched(s);schedBusy=true;
@@ -766,7 +819,7 @@ function tickSched(){
   runBatchMain(s.ids,'⏰ Tự chạy').then(()=>reconcileS02('Đối chiếu sau lượt tự chạy')).catch(()=>{}).finally(()=>{schedBusy=false});
 }
 ipcMain.handle('sched:get',()=>readSched());
-ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(5,parseInt(o.everyMins)||60)),everyMonth:/^\d{4}-\d{1,2}$/.test(o.everyMonth||'')?o.everyMonth:'cur',every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(10,parseInt(o.every03Mins)||180)),every03Month:/^\d{4}-\d{1,2}$/.test(o.every03Month||'')?o.every03Month:'cur',everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(10,parseInt(o.everyHsMins)||60)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(10,parseInt(o.everyPbMins)||180)),everyPbMonth:/^\d{4}-\d{1,2}$/.test(o.everyPbMonth||'')?o.everyPbMonth:'cur',everyPbMonths:(()=>{const a=[...new Set((Array.isArray(o.everyPbMonths)?o.everyPbMonths:[]).filter(v=>v==='cur'||/^\d{4}-\d{1,2}$/.test(v)))].slice(0,12);return a.length?a:['cur']})()});if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
+ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(5,parseInt(o.everyMins)||60)),everyMonth:/^\d{4}-\d{1,2}$/.test(o.everyMonth||'')?o.everyMonth:'cur',every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(10,parseInt(o.every03Mins)||180)),every03Month:/^\d{4}-\d{1,2}$/.test(o.every03Month||'')?o.every03Month:'cur',everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(10,parseInt(o.everyHsMins)||60)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(10,parseInt(o.everyPbMins)||180)),everyPbMonth:/^\d{4}-\d{1,2}$/.test(o.everyPbMonth||'')?o.everyPbMonth:'cur',everyPbMonths:(()=>{const a=[...new Set((Array.isArray(o.everyPbMonths)?o.everyPbMonths:[]).filter(v=>v==='cur'||/^\d{4}-\d{1,2}$/.test(v)))].slice(0,12);return a.length?a:['cur']})(),everyNoOn:!!o.everyNoOn,everyNoMins:Math.min(1440,Math.max(15,parseInt(o.everyNoMins)||60)),everyNoMonths:noSel(o.everyNoMonths)});if(!old.everyNoOn&&s.everyNoOn)s.lastEveryNo=0;if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
 ipcMain.handle('sched:runnow',async()=>{const s=readSched();if(schedBusy||!s.ids.length)return false;schedBusy=true;try{await runBatchMain(s.ids,'⏰ Chạy thử')}finally{schedBusy=false}return true});
 ipcMain.handle('log:add',(e,t)=>{log(String(t).slice(0,600));return true});
 ipcMain.handle('sched:openlog',async()=>{const f=logFile();try{if(!fs.existsSync(f))fs.writeFileSync(f,'Nhật ký chạy ĐP (chưa có lần chạy nào)\n')}catch(err){}return await shell.openPath(f)||f});
