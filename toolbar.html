@@ -17,21 +17,19 @@ label{display:flex;gap:3px;align-items:center}#st{opacity:.95;font-size:12px;lin
 /* Hàng Đảng phí gọn: dòng 1 chọn xã, dòng 2 tháng/cách chạy + nút bấm, cao đều */
 #cRun{row-gap:6px}#cRun .xbx{flex:1 1 calc(100% - 90px);min-width:300px}
 #runCtl{flex:1 1 100%!important;margin-left:82px;padding-top:6px;border-top:1px solid rgba(255,255,255,.14);gap:8px 10px!important}
-#runOpt label,#rcw label{background:rgba(255,255,255,.09);border-radius:8px;padding:0 8px 0 10px;height:30px;gap:6px;font-weight:700}
-#runOpt select{height:24px;padding:0 4px}
+#runOpt label,#rcw label{background:rgba(255,255,255,.09);border-radius:6px;padding:0 7px 0 9px;height:26px;gap:5px;font-weight:700}
+#runOpt select{height:22px;padding:0 4px;font-size:11.5px}
 #runAct{gap:8px!important}
-#runAct button,#runCtl button{height:30px;padding:0 14px!important;font-size:12.5px!important;display:inline-flex;align-items:center;gap:5px;border-radius:8px}
-#runAct #go{font-size:13px!important;padding:0 18px!important}
+#runAct button,#runCtl button{height:26px;padding:0 10px!important;font-size:11.5px!important;display:inline-flex;align-items:center;gap:4px;border-radius:6px}
+#runAct #go{font-size:12px!important;padding:0 12px!important}
 #runCtl .sp{display:none}
 @media(max-width:900px){#runCtl{margin-left:0}}
 /* Khối TỰ ĐỘNG: các dòng thẳng cột (tên | tháng | số phút) */
-#ev>label,#ev3>label,#evPb>label,#evNo>label{min-width:338px}#ev select,#ev3 select,#evPb select{width:168px}
 /* Ô chọn tháng dùng chung: một tháng, nhiều tháng hoặc tất cả */
-.mp button,#runCtl .mp button{height:24px!important;min-width:168px;max-width:230px;padding:2px 8px!important;border:0;border-radius:6px!important;background:#fff!important;color:#000!important;font-size:12.5px!important;font-weight:600;text-align:left;text-shadow:none!important;cursor:pointer;display:inline-block!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp button,#runCtl .mp button{height:22px!important;min-width:150px;max-width:220px;padding:1px 7px!important;border:0;border-radius:6px!important;background:#fff!important;color:#000!important;font-size:11.5px!important;font-weight:600;text-align:left;text-shadow:none!important;cursor:pointer;display:inline-block!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cAuto .mp button{height:20px!important;line-height:16px;width:176px;font-size:12px!important;padding:1px 8px!important}
 #mpList{position:fixed;z-index:99;display:none;background:#fff;color:#000;border-radius:8px;padding:6px 10px;box-shadow:0 4px 14px rgba(0,0,0,.45);overflow:auto;min-width:250px;font-size:13px;white-space:nowrap}#mpList label{display:block;padding:2px 0;cursor:pointer}#mpList label.off{opacity:.5}
 
-#evHs>label{min-width:539px;justify-content:flex-start}
 .evnote{opacity:.85;display:inline-block;min-width:132px}.evlast{font-weight:700;white-space:nowrap}
 #ev input[type=number],#ev3 input[type=number],#evPb input[type=number],#evNo input[type=number],#evHs input[type=number]{width:66px!important}
 .vd{display:inline-block;width:1px;height:22px;background:#3d6aa8;margin:0 4px;flex:none}#xaMgr label{gap:6px}
