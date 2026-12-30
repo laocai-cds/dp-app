@@ -561,10 +561,10 @@ ipcMain.handle('runWait',async(e,{id,month,code,api,fresh})=>{fresh03=!!fresh;tr
 
 /* ===== Hẹn giờ tự chạy hằng ngày ===== */
 const schedFile=()=>path.join(app.getPath('userData'),'schedule.json');
-/* 1.1.237: khoảng cách tối thiểu giữa hai lượt tự động (phút); cài đặt cũ thấp hơn thì tự nâng lên */
-const MINM={everyMins:60,every03Mins:720,everyPbMins:720,everyHsMins:720,everyNoMins:360};
+/* Người dùng tự chọn số phút. Chỉ chặn mức rất thấp để khỏi gọi dồn dập (bảo vệ máy chủ gqtthc), không ép mức cao. */
+const MINM={everyMins:5,every03Mins:10,everyPbMins:10,everyHsMins:10,everyNoMins:15};
 const readSched0=()=>{try{return Object.assign({enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:180,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:1440,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:1440,lastEveryHs:0,everyPbOn:false,everyPbMins:1440,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:720,everyNoMonths:['all'],lastEveryNo:0},JSON.parse(fs.readFileSync(schedFile(),'utf8')))}catch(e){return{enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:180,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:1440,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:1440,lastEveryHs:0,everyPbOn:false,everyPbMins:1440,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:720,everyNoMonths:['all'],lastEveryNo:0}}};
-const readSched=()=>{const s=readSched0();for(const k in MINM)s[k]=Math.min(1440,Math.max(MINM[k],parseInt(s[k])||1440));return s};
+const readSched=()=>{const s=readSched0();for(const k in MINM)s[k]=Math.min(1440,Math.max(MINM[k],parseInt(s[k])||MINM[k]));return s};
 const writeSched=o=>fs.writeFileSync(schedFile(),JSON.stringify(o));
 let blockId=null,schedBusy=false,busy03=false,busyPb=false,busyHs=false,busyS02=false;
 const anyBusy=()=>schedBusy||busy03||busyPb||busyHs||busyS02;
