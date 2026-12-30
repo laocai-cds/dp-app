@@ -43,9 +43,9 @@ jobs:
       - name: Đóng gói bản zip và kiểm tra không lọt tệp thừa
         shell: bash
         run: |
-          CMD=$(grep "npx @electron/packager" .github/workflows/build.yml | sed 's/^ *//'); eval "$CMD"
-          npx asar list dist/DP-DangPhi-win32-x64/resources/app.asar | tr '\\' '/' | grep -v node_modules | tee ds.txt
-          ! grep -E "keystore|^/(android|ios|pwa|tools|apps-script)" ds.txt
+          node tools/dong-goi.mjs
+          npx asar list dist/DP-DangPhi-win32-x64/resources/app.asar | tr '\\' '/' | tee ds.txt
+          if grep -E "keystore|node_modules|^/(android|ios|pwa|tools|apps-script|\.github)" ds.txt; then echo "::error::Lọt tệp thừa"; exit 1; fi
       - name: Mở thử ứng dụng 20 giây
         shell: pwsh
         run: |
