@@ -111,7 +111,11 @@ try {
   }
   /* Kiểu chữ tên chủ tài khoản đang "Sử dụng" (đúng khi viết HOA toàn bộ). Phải đi hết cây đơn vị.
      Chỉ gửi đi kết quả HOA/thường, KHÔNG gửi tên chủ tài khoản hay số tài khoản (trang tthc công khai). */
+  /* TẠM KHÓA từ 30/12/2026 (1.1.236): bước này gọi API get-info-tknh riêng cho từng đơn vị (khoảng 5.000 lần mỗi lượt), gqtthc phản ánh gọi quá nhiều.
+     Chỉ đổi thành true khi bên quản trị gqtthc đồng ý và đã giảm được số lần gọi. */
+  var KIEM_TEN_TK = false;
   var NM = {}, nmFail = 0;
+  if (KIEM_TEN_TK) {
   full = true; need = null; queue = later; later = [];
   await crawl();
   var ids = {};
@@ -142,6 +146,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: 8 }, function () { return nameWorker(); }));
+  }
   /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
   var rows = [], name = {};
   var fmt = function (n) { return money(n).toLocaleString('vi-VN'); };
@@ -149,7 +154,7 @@ try {
   /* đơn vị không phát sinh tiền vẫn giữ nếu bên dưới có đơn vị cần báo, để còn đúng cây cha - con */
   var below = function (id) { return (kids[id] || []).some(function (c) { return flagged(c.id) || below(c.id); }); };
   var status = function (id, base) {
-    var ten = ' · Tên: ' + (NM[id] || '—');
+    var ten = KIEM_TEN_TK ? ' · Tên: ' + (NM[id] || '—') : '';
     if (!F) return base + ten;
     return base + ' · TK: ' + (F.tk[id] ? 'chưa có' : 'có') + ' · XN: ' + (F.xn[id] === 2 ? 'chưa' : F.xn[id] === 3 ? 'chờ' : 'đã') + ten;
   };
@@ -255,7 +260,7 @@ try {
   } catch (et) { treoMsg = ' · phân bổ treo: lỗi (' + String(et && et.message || et).slice(0, 80) + ')'; }
   var c1 = rows.filter(function (r) { return r[0] === '1'; }).length;
   var nmBad = Object.keys(NM).filter(function (id) { return NM[id] === 'thường'; }).length;
-  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + ' (tên chủ TK chưa viết HOA: ' + nmBad + (nmFail ? ', chưa đọc được ' + nmFail + ' đơn vị' : '') + '): ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')') + treoMsg, 'ok');
+  say('✅ Đã lưu phân bổ đảng phí kỳ ' + ky + (KIEM_TEN_TK ? ' (tên chủ TK chưa viết HOA: ' + nmBad + (nmFail ? ', chưa đọc được ' + nmFail + ' đơn vị' : '') + ')' : '') + ': ' + rows.length + ' đơn vị (' + c1 + ' đơn vị cấp 1, ' + (rows.length - c1) + ' đơn vị con) lúc ' + ok.updatedAtText + (F ? ' · chưa có TK ngân hàng: ' + Object.keys(F.tk).length + ' · chưa/chờ xác nhận tỉ lệ: ' + Object.keys(F.xn).length + (Object.keys(F.info).some(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }) ? ' · còn ' + Object.keys(F.info).filter(function (id) { return !seen[id] && !dead[id] && !F.info[id].code; }).length + ' đơn vị chưa xếp được vào cây' + (fails ? ' (lỗi mạng ' + fails + ' lượt, bấm lại để dò tiếp)' : '') : '') : ' · CHƯA lấy được tài khoản/xác nhận (' + flagErr + ')') + treoMsg, 'ok');
 } catch (e) {
   say('✕ ' + String(e && e.message || e), 'bad');
 }
