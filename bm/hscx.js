@@ -75,7 +75,7 @@ try {
     }
   };
   /* một đơn vị lỗi là dừng, không gửi danh sách thiếu */
-  await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+  await Promise.all([1, 2, 3].map(worker));
   var prov = Number((await api('chi-tiet', { tuThang: TU, denThang: DEN, dvcId: null, coQuanId: PROV, baoGomCapCon: true, tuKhoa: null, maTrangThai: TT, page: 0, size: 1 })).totalElements) || 0;
   var distTxt = [10002, 10003, 10001].map(function (k) { return TEN[k] + ' ' + (cnt[k] || 0); }).join(' · ') + '\nQuá hạn: ' + late + ' hồ sơ · Từ tháng ' + TU + ' đến ' + DEN + (prov !== rows.length ? '\n⚠ Toàn tỉnh báo ' + prov + ' hồ sơ, lệch ' + (prov - rows.length) + ' (có thể vừa phát sinh).' : '');
   var syncId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

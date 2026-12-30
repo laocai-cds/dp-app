@@ -188,7 +188,6 @@ public class MainActivity extends Activity {
     TextView status;
     Button updBtn;
     WebView web;
-    final Set<String> warmHosts = Collections.synchronizedSet(new LinkedHashSet());
     final LinkedHashMap<String, JSONObject> items = new LinkedHashMap<>();
     final HashSet<String> chosen = new HashSet<>();
     int runGen = 0;
@@ -465,10 +464,11 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(this.web, true);
         settings.setMixedContentMode(2);
-        settings.setUserAgentString(WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace("Version/4.0 ", ""));
+        /* khai đúng là ứng dụng: giữ nguyên dấu hiệu WebView của Android, thêm tên và phiên bản app */
+        settings.setUserAgentString(WebSettings.getDefaultUserAgent(this) + " DongBoDVCLaoCai/" + appVersion());
         this.web.setWebViewClient(new AnonymousClass1());
         this.web.setWebChromeClient(new WebChromeClient());
-        warmThenLoad(this.cfg.optString("home", "https://gqtthc.dcs.vn/"));
+        this.web.loadUrl(this.cfg.optString("home", "https://gqtthc.dcs.vn/"));
         checkUpdate(false);
     }
 
@@ -544,45 +544,12 @@ public class MainActivity extends Activity {
         }
 
         @Override // android.webkit.WebViewClient
-        public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest webResourceRequest) {
-            HashSet hashSet;
-            try {
-                final String host = webResourceRequest.getUrl().getHost();
-                if (!MainActivity.this.isDcs(host) || host.equals("gqtthc.dcs.vn") || !MainActivity.this.warmHosts.add(host)) {
-                    return null;
-                }
-                synchronized (MainActivity.this.warmHosts) {
-                    hashSet = new HashSet(MainActivity.this.warmHosts);
-                }
-                MainActivity.this.sp.edit().putStringSet("warm", hashSet).apply();
-                MainActivity.this.runOnUiThread(new Runnable() { // from class: vn.laocai.dp.MainActivity$1$$ExternalSyntheticLambda0
-                    @Override // java.lang.Runnable
-                    public final void run() {
-                        MainActivity.AnonymousClass1.this.m23lambda$shouldInterceptRequest$0$vnlaocaidpMainActivity$1(host);
-                    }
-                });
-                return null;
-            } catch (Exception unused) {
-                return null;
-            }
-        }
-
-        /* renamed from: lambda$shouldInterceptRequest$0$vn-laocai-dp-MainActivity$1, reason: not valid java name */
-        /* synthetic */ void m23lambda$shouldInterceptRequest$0$vnlaocaidpMainActivity$1(String str) {
-            MainActivity.this.warmHost(str, null);
-        }
-
-        @Override // android.webkit.WebViewClient
         public void onReceivedSslError(WebView webView, SslErrorHandler sslErrorHandler, SslError sslError) {
             String host = Uri.parse(sslError.getUrl()).getHost();
             String sslWhy = MainActivity.this.sslWhy(sslError.getPrimaryError());
-            if (MainActivity.this.isDcs(host)) {
-                sslErrorHandler.proceed();
-                MainActivity.this.status.setText("ℹ SSL " + host + ": " + sslWhy + " (đã bỏ qua)");
-            } else {
-                sslErrorHandler.cancel();
-                MainActivity.this.showLoadError("Chứng chỉ SSL không hợp lệ: " + host + " — " + sslWhy);
-            }
+            /* 1.1.237: chứng chỉ lỗi thì luôn chặn, không bỏ qua cho máy chủ nào (tránh lộ phiên đăng nhập) */
+            sslErrorHandler.cancel();
+            MainActivity.this.showLoadError("Đã chặn vì chứng chỉ bảo mật lỗi: " + host + " — " + sslWhy);
         }
     }
 
@@ -605,111 +572,11 @@ public class MainActivity extends Activity {
         return "mã " + i;
     }
 
-    boolean isDcs(String str) {
-        return str != null && (str.equals("dcs.vn") || str.endsWith(".dcs.vn") || str.equals("sso.dancuquocgia.gov.vn"));
-    }
-
-    void warmHost(String str, final Runnable runnable) {
-        final Handler handler = new Handler();
-        final WebView webView = new WebView(this);
-        final boolean[] zArr = {false};
-        final Runnable runnable2 = new Runnable() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda26
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.lambda$warmHost$9(zArr, handler, webView, runnable);
-            }
-        };
-        webView.setWebViewClient(new WebViewClient() { // from class: vn.laocai.dp.MainActivity.2
-            @Override // android.webkit.WebViewClient
-            public void onReceivedSslError(WebView webView2, SslErrorHandler sslErrorHandler, SslError sslError) {
-                if (MainActivity.this.isDcs(Uri.parse(sslError.getUrl()).getHost())) {
-                    sslErrorHandler.proceed();
-                } else {
-                    sslErrorHandler.cancel();
-                }
-            }
-
-            @Override // android.webkit.WebViewClient
-            public void onPageFinished(WebView webView2, String str2) {
-                runnable2.run();
-            }
-
-            @Override // android.webkit.WebViewClient
-            public void onReceivedError(WebView webView2, WebResourceRequest webResourceRequest, WebResourceError webResourceError) {
-                if (webResourceRequest == null || !webResourceRequest.isForMainFrame()) {
-                    return;
-                }
-                runnable2.run();
-            }
-        });
-        webView.loadUrl("https://" + str + "/");
-        handler.postDelayed(runnable2, 7000L);
-    }
-
-    static /* synthetic */ void lambda$warmHost$9(boolean[] zArr, Handler handler, final WebView webView, Runnable runnable) {
-        if (zArr[0]) {
-            return;
-        }
-        zArr[0] = true;
-        handler.post(new Runnable() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda27
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.lambda$warmHost$8(webView);
-            }
-        });
-        if (runnable != null) {
-            runnable.run();
-        }
-    }
-
-    static /* synthetic */ void lambda$warmHost$8(WebView webView) {
+    String appVersion() {
         try {
-            webView.stopLoading();
-            webView.destroy();
-        } catch (Exception unused) {
-        }
-    }
-
-    void warmThenLoad(final String str) {
-        LinkedHashSet linkedHashSet = new LinkedHashSet();
-        linkedHashSet.add("gateway-gqtthc.dcs.vn");
-        linkedHashSet.add("sso.dancuquocgia.gov.vn");
-        linkedHashSet.addAll(this.sp.getStringSet("warm", new HashSet()));
-        this.warmHosts.addAll(linkedHashSet);
-        final int[] iArr = {linkedHashSet.size()};
-        final boolean[] zArr = {false};
-        final Runnable runnable = new Runnable() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda28
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.this.m22lambda$warmThenLoad$10$vnlaocaidpMainActivity(zArr, str);
-            }
-        };
-        new Handler().postDelayed(runnable, 9000L);
-        Iterator it = linkedHashSet.iterator();
-        while (it.hasNext()) {
-            warmHost((String) it.next(), new Runnable() { // from class: vn.laocai.dp.MainActivity$$ExternalSyntheticLambda1
-                @Override // java.lang.Runnable
-                public final void run() {
-                    MainActivity.lambda$warmThenLoad$11(iArr, runnable);
-                }
-            });
-        }
-    }
-
-    /* renamed from: lambda$warmThenLoad$10$vn-laocai-dp-MainActivity, reason: not valid java name */
-    /* synthetic */ void m22lambda$warmThenLoad$10$vnlaocaidpMainActivity(boolean[] zArr, String str) {
-        if (zArr[0]) {
-            return;
-        }
-        zArr[0] = true;
-        this.web.loadUrl(str);
-    }
-
-    static /* synthetic */ void lambda$warmThenLoad$11(int[] iArr, Runnable runnable) {
-        int i = iArr[0] - 1;
-        iArr[0] = i;
-        if (i <= 0) {
-            runnable.run();
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
         }
     }
 
@@ -1578,7 +1445,8 @@ public class MainActivity extends Activity {
                 argJs = JSONObject.quote(String.valueOf(arg));
             }
 
-            String bm = read(x.getString("file"));
+            /* cửa chung: 3 luồng, giới hạn lệnh gọi mỗi ngày, tự nghỉ khi máy chủ báo lỗi */
+            String bm = read("bm/_gate.js") + "\nvar fetch=__dpGate(window.fetch.bind(window));\n" + read(x.getString("file"));
             String js = PRE + MONOBS + "window.__dpMonth=" + JSONObject.quote(this.selMonth) + ";(()=>{try{localStorage.setItem(" + JSONObject.quote(key) + "," + JSONObject.quote(code) + ")}catch(e){}\n"
                     + bm + "\n(" + fn + ")(" + argJs + ")})();void 0";
             if (id.equals("phanbo")) {

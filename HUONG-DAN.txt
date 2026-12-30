@@ -5,7 +5,7 @@
 2) BẮT ĐẦU: đăng nhập gqtthc.dcs.vn trong khung bên dưới. Bấm "ĐP các đơn vị", chọn xã rồi lấy dữ liệu. Lần đầu nhập mã đồng bộ của xã. Chờ báo HOÀN THÀNH.
 3) NHIỀU XÃ: tích các xã (hoặc Tất cả), chọn Tháng, bấm "Lấy dữ liệu các xã đã chọn". Chọn Chạy "Lần lượt" (ổn định) hoặc "Đồng thời" (nhanh hơn, dễ báo chậm). Xã lỗi: bấm "Chạy lại đơn vị lỗi".
 4) ĐỒNG BỘ 03 THỦ TỤC: chọn Tháng, bấm "Đồng bộ 03 thủ tục", lần đầu nhập mã truy cập 03. "Lấy mới ngay" bỏ qua số đã nhớ trong 60 phút. "Đổi mã 03" để đổi mã.
-5) TỰ ĐỘNG: tích "Tự động lấy dữ liệu đảng phí" (nên 20-30 phút), "Tự động Đồng bộ 03" (nên 60 phút) hoặc "Tự chạy hằng ngày lúc". Cần máy bật, ứng dụng mở và đã đăng nhập gqtthc.
+5) TỰ ĐỘNG: tích "Tự động lấy dữ liệu đảng phí" (tối thiểu 60 phút), "Tự động Đồng bộ 03" (tối thiểu 720 phút) hoặc "Tự chạy hằng ngày lúc". Cần máy bật, ứng dụng mở và đang đăng nhập gqtthc (gqtthc tự đăng xuất khi để không khoảng 30 phút).
 6) MÃ: mã riêng từng xã nhập khi bấm nút xã; Mã chung lưu ở Công cụ -> Thiết lập; Mã 03 riêng. Nhập sai thì bấm lại nút để nhập mã đúng.
 7) THÊM XÃ: kéo nút ĐP trên website xã thả vào cửa sổ ứng dụng.
 8) SỰ CỐ: mất phiên -> bấm Đăng nhập lại; API chậm -> chạy Lần lượt hoặc chạy lại lúc khác; xem lịch sử -> Xem nhật ký.

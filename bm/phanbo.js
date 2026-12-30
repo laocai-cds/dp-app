@@ -94,7 +94,7 @@ try {
       active--;
     }
   };
-  var crawl = function () { return Promise.all(Array.from({ length: 12 }, function () { return worker(); })); };
+  var crawl = function () { return Promise.all(Array.from({ length: 3 }, function () { return worker(); })); };
   await crawl();
   if (err) throw err;
   say('Đang lấy danh sách chưa có tài khoản ngân hàng, chưa xác nhận tỉ lệ…');
@@ -145,7 +145,7 @@ try {
       if (todo.length % 50 === 0) say('Đang kiểm tra tên chủ tài khoản · còn ' + todo.length + '/' + total + ' đơn vị…');
     }
   };
-  await Promise.all(Array.from({ length: 8 }, function () { return nameWorker(); }));
+  await Promise.all(Array.from({ length: 3 }, function () { return nameWorker(); }));
   }
   /* sắp theo cây: đơn vị cha rồi các đơn vị con ngay sau */
   var rows = [], name = {};
@@ -244,7 +244,7 @@ try {
         }
       };
       var tAct = 0, treoFail = 0;
-      await Promise.all(Array.from({ length: 8 }, function () { return tw(); }));
+      await Promise.all(Array.from({ length: 3 }, function () { return tw(); }));
       var c1n = {}; Object.keys(info).forEach(function (cd) { if (cd.split('.').length === 2) c1n[cd] = info[cd].n; });
       var tr = codes.map(function (cd) {
         var pre = cd.split('.').slice(0, 2).join('.'), i = info[cd] || {};

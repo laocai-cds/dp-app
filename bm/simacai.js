@@ -53,17 +53,6 @@ function apiBookmarklet(C){
       const p2=n=>String(n).padStart(2,'0'),mm=p2(SM),yy=cy;
       const kS='01/'+mm+'/'+yy,kE=new Date(yy,SM,0).getDate()+'/'+mm+'/'+yy;
       let HD={Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'};
-      /* khi gateway trả 401: chờ người dùng bấm "Tìm kiếm" một lần trên trang, bắt đúng header mà chính trang gqtthc gửi rồi dùng lại */
-      const capHd=()=>new Promise(res=>{
-        const GW=/gateway-gqtthc\.dcs\.vn/,of=window.fetch,xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.setRequestHeader;
-        let fin=false;const done=h=>{if(fin)return;fin=true;window.fetch=of;XMLHttpRequest.prototype.open=xo;XMLHttpRequest.prototype.setRequestHeader=xs;clearTimeout(to);res(h)};
-        const to=setTimeout(()=>done(null),90000);
-        const take=h=>{const o={};h.forEach((v,k)=>{o[k]=v});if(o.authorization||o.Authorization)done(o)};
-        window.fetch=function(u,o){try{if(GW.test(String(u&&u.url||u)))take(new Headers((o&&o.headers)||(u&&u.headers)||{}))}catch(e){}return of.apply(this,arguments)};
-        XMLHttpRequest.prototype.open=function(m,u){this.__gw=GW.test(String(u));this.__h=new Headers();return xo.apply(this,arguments)};
-        XMLHttpRequest.prototype.setRequestHeader=function(k,v){try{if(this.__gw){this.__h.set(k,v);if(/^authorization$/i.test(k))take(this.__h)}}catch(e){}return xs.apply(this,arguments)};
-      });
-      let capTried=false;
       const getL=async(pid,fast)=>{
         let r;const MAXA=fast?1:3;
         for(let a=1;a<=MAXA;a++){
@@ -72,12 +61,6 @@ function apiBookmarklet(C){
             r=await fetch('https://gateway-gqtthc.dcs.vn/report/dashboard/danh-sach-theo-doi-dang-phi',{signal:ac.signal,method:'POST',headers:HD,body:JSON.stringify({kyNopStart:kS,kyNopEnd:kE,parentId:pid,hasChildren:true,page:1,size:1000})});
             clearTimeout(to);
             if(r.status>=500&&a<MAXA){say('Máy chủ gqtthc đang bận (lỗi '+r.status+'), tự thử lại lần '+(a+1)+' sau 5 giây…',false,true);await new Promise(z=>setTimeout(z,5000));continue}
-            if(r.status===401&&!capTried){
-              capTried=true;
-              say('API từ chối mã đăng nhập (401).\nHãy bấm nút TÌM KIẾM trên trang gqtthc MỘT LẦN, nút sẽ tự lấy phiên đang dùng và chạy tiếp (chờ tối đa 90 giây).',false,true);
-              const h=await capHd();
-              if(h){HD=Object.assign({},h,{'content-type':'application/json'});say('Đã lấy phiên của trang, đang thử lại…',false,true);a--;continue}
-            }
             break;
           }catch(e){clearTimeout(to);if(a===MAXA)throw e;say('API chậm, đang thử lại lần '+(a+1)+'/3…',false,true)}
         }
@@ -139,7 +122,7 @@ function apiBookmarklet(C){
           done++;say('Đang lấy chi bộ trực thuộc đảng bộ trường… '+done+'/'+schools.length+'\n'+nmx.replace(/^đảng bộ\s*/i,''),false,true);
           if(got){nSch++;const seenN=new Set();got.filter(y=>{const t=String(y.tenDonVi||'').trim().toLowerCase();if(!t||seenN.has(t)||!(+y.tongSoLuongDangVien>0))return false;seenN.add(t);return true}).forEach(y=>{nSub++;subRows.push([nmx,cy+'-'+p2(SM),subRows.length+1,y.tenDonVi,n(y.tongSoLuongDangVien),n(y.soLuongDangVienChinhThuc),n(y.soLuongDangVienTamThoi),n(y.soLuongChuyenTamThoi),n(y.soLuongDangVienMienGiam),n(y.tongSoHoSoChuaDuyet),n(y.tongSoHoSoDaDuyetChuaNop),n(y.tongSoHoSoDaDuyetDaNop),n(y.soLuongHoSoChuaKhaiBao),n(y.tongSoTienDaKhaiBao),n(y.tongSoTienDaNop),Math.round(n(y.mucDoThucHien)*100)/10000])})}
           else errs.push(nmx)};
-        let qi=0;await Promise.all(Array.from({length:5},async()=>{while(qi<schools.length){if(dead)return;await one(schools[qi++])}}));
+        let qi=0;await Promise.all(Array.from({length:2},async()=>{while(qi<schools.length){if(dead)return;await one(schools[qi++])}}));
         if(subRows.length&&!dead){
           const hd=['Đảng bộ cha','Kỳ','STT','Tên đơn vị'].concat(h2.slice(2));
           await send(C.chung||C.ep,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tab:'Chi bộ trường',headers:hd,rows:subRows,token:pw,source:C.src,sentAt:new Date().toISOString()})},'Chi bộ trường');

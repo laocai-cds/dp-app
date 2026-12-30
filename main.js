@@ -62,7 +62,7 @@ if(!cfg.xa.some(x=>x.id==='dong03'))cfg.xa.push({id:'dong03',label:'Đồng bộ
 /* Nút "Hồ sơ chờ xử lý": đổ danh sách hồ sơ chờ xử lý (trạng thái 4) lên Sheet cho cảnh báo hồ sơ tồn của trang tthc; mã đồng bộ riêng (hscx.token), nhập 1 lần */
 if(!cfg.xa.some(x=>x.id==='hscx'))cfg.xa.push({id:'hscx',label:'Hồ sơ chờ xử lý',fn:'runHscx',file:'bm/hscx.js',key:'hscx.token',arg:'https://script.google.com/macros/s/AKfycbwDSyjO2wZsqcNs40-VR_E5G6czcqmNkjVziKBRXqVay18wlHqaTaJUiK5Wsz2tFaHJ/exec',own:true,waitMin:30});
 /* Nút "Theo dõi phân bổ": bảng phân bổ đảng phí (kèm đơn vị con) → Apps Script Input DangPhi (type phanbo); mật khẩu đồng bộ riêng (pb.token), nhập 1 lần */
-if(!cfg.xa.some(x=>x.id==='phanbo'))cfg.xa.push({id:'phanbo',label:'Theo dõi phân bổ',fn:'runPhanBo',file:'bm/phanbo.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:30});
+if(!cfg.xa.some(x=>x.id==='phanbo'))cfg.xa.push({id:'phanbo',label:'Theo dõi phân bổ',fn:'runPhanBo',file:'bm/phanbo.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:60});
 /* Nút "Biểu B02": số B03 cả quý → Apps Script Input DangPhi (type b02) → biểu B02/ĐP trên trang tthc; tự chạy mỗi ngày 1 lần cùng Sổ S05 */
 if(!cfg.xa.some(x=>x.id==='b02'))cfg.xa.push({id:'b02',label:'Biểu B02',fn:'runB02',file:'bm/b02.js',key:'pb.token',arg:'https://script.google.com/macros/s/AKfycbzM63_09XGNRPq8S6lcItzJRnb8BjwL4f-EBN-FZA_wbIbEUBQ7MBApN7GHwAdYH82kbw/exec',own:true,waitMin:8});
 /* Nút "Sổ S05" (id s02: đọc báo cáo S02 của gqtthc) cho 103 đơn vị (kèm đảng bộ cấp dưới) → Apps Script Input DangPhi (type s02) → sổ S05 trên trang tthc; tự chạy mỗi ngày 1 lần */
@@ -125,6 +125,9 @@ const encOk=()=>{try{return safeStorage.isEncryptionAvailable()}catch(e){return 
 const readCodes=()=>{try{const j=JSON.parse(fs.readFileSync(codesFile(),'utf8'));if(j&&typeof j.enc==='string'&&Object.keys(j).length===1){if(!encOk())return{};return JSON.parse(safeStorage.decryptString(Buffer.from(j.enc,'base64')))}return j}catch(e){return{}}};
 const writeCodes=o=>{const t=JSON.stringify(o);fs.writeFileSync(codesFile(),encOk()?JSON.stringify({enc:safeStorage.encryptString(t).toString('base64')}):t)};
 try{app.whenReady().then(()=>{const c=readCodes();if(Object.keys(c).length)writeCodes(c)})}catch(_){}
+/* 1.1.237: mọi lệnh gọi gateway gqtthc của ứng dụng đi qua cửa chung bm/_gate.js (3 luồng, giới hạn mỗi ngày, tự nghỉ khi máy chủ báo lỗi) */
+const GATE=fs.readFileSync(path.join(__dirname,'bm','_gate.js'),'utf8')+'\nvar fetch=__dpGate(window.fetch.bind(window));\n';
+const gated=js=>'(()=>{'+GATE+'return '+js+'})()';
 const PRE=`(()=>{
 if(!window.__dpCancelInit){window.__dpCancelInit=1;window.__dpCancelled=false;window.__dpAC=new Set();
  const of=window.fetch;window.fetch=function(u,i){if(window.__dpCancelled&&/dcs\\.vn|script\\.google|googleusercontent/.test(String(u&&u.url||u)))return Promise.reject(new DOMException('Đã hủy','AbortError'));
@@ -276,7 +279,7 @@ async function doRun(id,code,api,month,wc){
   if(!codes[id])return{need:'code'}; /* ĐP Tỉnh (tthc) chạy trực tiếp cần mật khẩu riêng của tthc, không dùng mã chung */
   /* ĐP Tỉnh Lào Cai (dpBookmarklet): qua DP-CHUNG thì thay địa chỉ Apps Script bằng DP-CHUNG, mật khẩu = mã chung */
   const arg=needApi?(useChung?cfg.chung:apiUrl):(useChung?Object.assign({},x.arg,{chung:cfg.chung}):x.arg);
-  const js=PRE+'window.__dpFresh='+(fresh03?1:0)+';window.__dpMonth='+JSON.stringify(month||'')+';(()=>{window.prompt=()=>null;window.confirm=()=>true;try{localStorage.setItem('+JSON.stringify(x.key)+','+JSON.stringify(codes[id])+')}catch(e){}\n'+BM+'\n('+x.fn+')('+JSON.stringify(arg)+')})();void 0';
+  const js=PRE+'window.__dpFresh='+(fresh03?1:0)+';window.__dpMonth='+JSON.stringify(month||'')+';(()=>{window.prompt=()=>null;window.confirm=()=>true;try{localStorage.setItem('+JSON.stringify(x.key)+','+JSON.stringify(codes[id])+')}catch(e){}\n'+GATE+BM+'\n('+x.fn+')('+JSON.stringify(arg)+')})();void 0';
   try{await wc.executeJavaScript(js);return{ok:true}}catch(err){return{err:String(err&&err.message||err)}}
 }
 const BOXJS="(()=>{const b=[...document.querySelectorAll('div')].find(d=>d.style&&d.style.position==='fixed'&&d.style.top==='14px'&&d.style.right==='14px');return {t:b?b.textContent.replace(/✕\\s*$/,'').trim().slice(0,160):null,f:b?b.textContent.slice(0,1500):null,c:!!window.__dpCancelled}})()";
@@ -347,14 +350,15 @@ const lightOff=()=>{try{fs.writeFileSync(lightFile(),JSON.stringify({off:true,t:
 const tokenNear=async()=>{try{const exp=await view.webContents.executeJavaScript(EXPJS),l=exp*1000-Date.now();return exp>0&&l>0&&l<=QUIET_FROM}catch(_){return false}};
 const loadWait=(w,u,pause)=>new Promise(r=>{w.webContents.once('did-finish-load',r);w.webContents.loadURL(u);setTimeout(r,20000)}).then(()=>new Promise(r=>setTimeout(r,pause)));
 const hasTok=async w=>{for(let i=0;i<10;i++){try{if(await w.webContents.executeJavaScript("!!localStorage.getItem('token')"))return true}catch(_){}await new Promise(r=>setTimeout(r,400))}return false};
-async function openWorker(){
+async function openWorker(auto){
   const w=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{partition:'persist:gqtthc',contextIsolation:true,backgroundThrottling:false}});
   w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   w.webContents.on('will-navigate',(e,u)=>{if(!/^https?:/i.test(u))e.preventDefault()});
   let tok=false;w._light=false;
   try{
-    if(lightOn()||await tokenNear()){try{await loadWait(w,new URL('/favicon.ico',cfg.home).href,300);tok=await hasTok(w);w._light=tok}catch(_){}}
-    if(!tok){await loadWait(w,cfg.home,1200);tok=await hasTok(w);w._light=false}
+    if(auto||lightOn()||await tokenNear()){try{await loadWait(w,new URL('/favicon.ico',cfg.home).href,300);tok=await hasTok(w);w._light=tok}catch(_){}}
+    /* lượt tự động không nạp trang gqtthc đầy đủ: trang đầy đủ đặt lại đồng hồ tự đăng xuất */
+    if(!tok&&!auto){await loadWait(w,cfg.home,1200);tok=await hasTok(w);w._light=false}
   }catch(_){}
   if(!tok){try{w.destroy()}catch(_){}return null}
   return w;
@@ -363,25 +367,25 @@ async function workerFull(w){try{await loadWait(w,cfg.home,1500)}catch(_){}w._li
 /* chạy đồng thời TẤT CẢ xã đã tích (như APK, cách nhau 1,5 giây; tham số conc không còn dùng); ĐP Tỉnh (tthc) cũng chạy chung. Trả về {id: kết quả} */
 const hms=()=>{const d=new Date(),q=n=>String(n).padStart(2,'0');return q(d.getHours())+':'+q(d.getMinutes())+':'+q(d.getSeconds())};
 const unitEv=(id,s,m)=>{try{const x=cfg.xa.find(v=>v.id===id);win.webContents.send('parunit',{id,label:x?x.label:id,s,t:hms(),m:String(m||'').slice(0,80)})}catch(_){}};
-async function runPool(ids,month,conc,onProg){
+async function runPool(ids,month,conc,onProg,auto){
   try{win.webContents.send('parunit',{reset:true,list:ids.map(i=>({id:i,label:(cfg.xa.find(v=>v.id===i)||{}).label||i}))})}catch(_){}
   const light=ids.slice(),heavy=[],out={},total=ids.length;let next=0,done=0;
   const note=l=>{try{onProg&&onProg(done,total,l)}catch(_){}};
-  const n=light.length; /* tất cả xã đã tích chạy cùng lúc; mỗi luồng mở xong là chạy ngay, không chờ đủ 15 luồng */
-  if(n>=2){
+  const n=Math.min(3,light.length); /* 1.1.237: tối đa 3 xã cùng lúc để giảm tải gqtthc; xong xã nào thì chạy xã kế tiếp */
+  if(light.length>=2){
     note('đang mở '+n+' luồng chạy…');
     batchStop=false;let opened=0;const ws=[];
     await Promise.all(Array.from({length:n},async(_,wi)=>{
       if(wi)await new Promise(r=>setTimeout(r,wi*700));
       if(batchStop)return;
-      const w=await openWorker();if(!w)return;
+      const w=await openWorker(auto);if(!w)return;
       if(batchStop){try{w.destroy()}catch(_){}return}
       ws.push(w);opened++;
       while(!batchStop&&next<light.length){
         const id=light[next++],x=cfg.xa.find(v=>v.id===id);if(!x){done++;continue}
         note('đang chạy song song: '+x.label);unitEv(id,'run');
         let r;try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}
-        if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Luồng nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}}
+        if(!auto&&w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Luồng nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);try{r=await runWaitCore(id,month,null,null,w.webContents,true)}catch(err){r={err:String(err&&err.message||err)}}}
         out[id]=r;done++;note('xong '+x.label);unitEv(id,r&&r.result==='done'?'ok':r&&r.result==='stop'?'stop':'bad',r&&(r.err||r.msg||(r.need&&'chưa có mã')));
       }
     }));
@@ -484,53 +488,30 @@ async function staleCheck(){try{if(Date.now()-lastStaleWarn<12*3600e3)return;con
   const old=h.rs.filter(o=>o.ok&&o.t&&Date.now()-o.t>24*3600e3).map(o=>o.label);
   if(old.length){lastStaleWarn=Date.now();notify('Dữ liệu đảng phí chưa cập nhật quá 24 giờ',old.slice(0,6).join(', ')+(old.length>6?'…':''));log('Cảnh báo dữ liệu cũ: '+old.join(', '))}}catch(_){}}
 setTimeout(staleCheck,3*60e3);setInterval(staleCheck,60*60e3);
-/* ===== Giữ phiên gqtthc "sống": cứ 10 phút gọi một API nhẹ như người đang thao tác; hiện hạn token còn lại ===== */
-const keepFile=()=>path.join(app.getPath('userData'),'giu-phien.json');
-const readKeep=()=>{try{return Object.assign({on:true},JSON.parse(fs.readFileSync(keepFile(),'utf8')))}catch(_){return{on:true}}};
-let lastExpSeen=0,lastIdleFailLog=0;let lastTimingTxt='';
-let keepFail=0,lastKeepFailWarn=0,lastIdleWarn=0;
-let lastLostRemind=0,renewTries=0,wasIn=false,lastReload=0,sessInfo={text:'Phiên gqtthc: chưa kiểm tra',bad:false},lastExpWarn=0,lastKeepLog=0,lastKeepStatus=null;
-const KEEPJS="(async()=>{const tk=localStorage.getItem('token');if(!tk)return{s:0,exp:0};let exp=0;try{exp=JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0}catch(e){}"+
- /* gqtthc có đồng hồ 'không hoạt động' 30 phút (ng2-idle): giả lập thao tác chuột/bàn phím để reset; gọi API đơn thuần không reset được */
- "const ex=()=>Number(localStorage.getItem('ng2Idle.main.expiry'))||0;const i0=ex();"+
- "try{const d=document.documentElement;['mousemove','keydown','mousedown','scroll'].forEach(t=>d.dispatchEvent(t==='keydown'?new KeyboardEvent(t,{key:'Shift',bubbles:true}):t==='scroll'?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:5+Math.floor(Math.random()*50),clientY:5+Math.floor(Math.random()*50)})))}catch(e){}"+
- "await new Promise(r=>setTimeout(r,700));const i1=ex(),exp2=Number(localStorage.getItem('expirationTime'))||0;"+
- "try{const ac=new AbortController();setTimeout(()=>ac.abort(),20000);const r=await fetch('https://gateway-gqtthc.dcs.vn/category/v1/co-quan/get-all-by-current-user-v4',{headers:{Authorization:'Bearer '+tk,Accept:'application/json'},signal:ac.signal});let b='';if(!r.ok){try{b=(await r.text()).replace(/\\s+/g,' ').slice(0,160)}catch(e){}}return{s:r.status,exp,i0,i1,rt:exp2,b}}catch(e){return{s:-1,exp,i0,i1,rt:exp2}}})()";
-async function keepAlive(manual){
+/* ===== Theo dõi phiên gqtthc (1.1.237): CHỈ đọc hạn phiên đang lưu trong trang để hiện và nhắc đăng nhập lại.
+   Không gọi API, không giả lập chuột/bàn phím, không tự tải lại trang để gia hạn: gqtthc tự đăng xuất khi không thao tác là quy định bảo mật của hệ thống đó. ===== */
+let lastTimingTxt='';let lastExpSeen=0,wasIn=false,lastExpWarn=0,sessInfo={text:'Phiên gqtthc: chưa kiểm tra',bad:false};
+const SESSJS="(()=>{const tk=localStorage.getItem('token');if(!tk)return{s:0};let exp=0;try{exp=JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0}catch(e){}return{s:1,exp,idle:Number(localStorage.getItem('ng2Idle.main.expiry'))||0}})()";
+async function checkSess(){
   try{
-    if(!manual&&!readKeep().on)return;
     if(!view||!/^https:\/\/gqtthc\.dcs\.vn\//.test(view.webContents.getURL()))return;
-    const r=await view.webContents.executeJavaScript(KEEPJS);
-    const hm=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
-    let text,bad=false;
-    if(!r||r.s===0){text='Phiên gqtthc: chưa đăng nhập';bad=true;
-      if(!wasIn&&Date.now()-lastLostRemind>2*3600e3&&lastLostRemind>0){lastLostRemind=Date.now();notify('gqtthc vẫn chưa đăng nhập lại','Phiên gqtthc đã mất, các lượt tự động đang không chạy được. Hãy mở ứng dụng và đăng nhập lại (VNeID).');hookPost('⚠ gqtthc vẫn chưa đăng nhập lại')}
-      if(wasIn&&Date.now()-lastExpWarn>30*60e3){lastExpWarn=Date.now();lastLostRemind=Date.now();notify('gqtthc đã mất phiên đăng nhập','Ứng dụng bị đăng xuất khỏi gqtthc. Hãy mở ứng dụng và đăng nhập lại (VNeID) để các lượt tự động lấy được dữ liệu.');hookPost('⚠ gqtthc đã mất phiên đăng nhập');log('Giữ phiên: MẤT PHIÊN (token biến mất) — lần giữ phiên trước còn đăng nhập');try{const ks=await view.webContents.executeJavaScript("Object.keys(localStorage).filter(k=>/token|expir|idle|refresh/i.test(k)).join(',')");log('Giữ phiên: khoá còn lại trong trang: '+(ks||'(không có)')+' · token cũ hết hạn lúc '+(lastExpSeen?new Date(lastExpSeen*1000).toLocaleTimeString('vi-VN'):'?')+' · lượt chạy gần nhất cách '+Math.round((Date.now()-lastActive)/60000)+' phút · lần tải lại gần nhất cách '+Math.round((Date.now()-lastReload)/60000)+' phút')}catch(_){}}}
-    else if(r.s===401||r.s===403){text='Phiên gqtthc: ĐÃ HẾT HẠN — hãy đăng nhập lại';bad=true;
-      if(Date.now()-lastExpWarn>3*3600e3){lastExpWarn=Date.now();notify('gqtthc đã hết phiên đăng nhập','Hãy mở ứng dụng và đăng nhập lại để các lượt tự động lấy được dữ liệu.');hookPost('⚠ gqtthc đã hết phiên đăng nhập');}}
-    else{const left=r.exp?r.exp*1000-Date.now():0;
-      text='Phiên gqtthc: '+(r.exp?(left>0?'token còn '+(left>=3600e3?Math.floor(left/3600e3)+' giờ ':'')+Math.round((left%3600e3)/60000)+' phút':'token đã quá hạn'):'không rõ hạn')+' · không hoạt động còn '+(r.i1?Math.max(0,Math.round((r.i1-Date.now())/60000)):'?')+' phút · giữ phiên lúc '+hm+(r.s>=500||r.s<0?' (API '+(r.s<0?'không phản hồi':r.s)+')':'');
-      if(r.exp&&left>0&&left<30*60e3&&Date.now()-lastExpWarn>3*3600e3){lastExpWarn=Date.now();notify('Phiên gqtthc sắp hết hạn','Còn dưới 30 phút. Hãy đăng nhập lại trong ứng dụng để lượt tự động không bị hụt.')}}
-    /* token truy cập chỉ sống 1 giờ; trang tự đổi lúc còn ~5 phút. Nếu còn <3,5 phút vẫn chưa đổi thì tải lại trang gqtthc để trang dùng refresh_token (24 giờ) xin token mới — chỉ khi không đang chạy lấy số liệu */
-    if(r&&r.exp&&r.exp*1000-Date.now()<RENEW_AT&&r.exp*1000-Date.now()>-5*60e3&&renewTries<3&&!manual&&!anyBusy()&&Date.now()-lastActive>180000&&Date.now()-lastReload>(renewTries>0?2.5*60e3:15*60e3)){
-      lastReload=Date.now();renewTries++;log('Giữ phiên: token sắp hết hạn → tải lại trang gqtthc để làm mới token (lần '+renewTries+'/3)');
-      try{await new Promise(z=>{view.webContents.once('did-finish-load',z);view.webContents.reload();setTimeout(z,20000)})}catch(_){}
-      setTimeout(()=>keepAlive(true),6000)}
-    if(r&&r.exp&&r.exp!==lastExpSeen){if(lastExpSeen)log('Giữ phiên: token mới (đã làm mới) · hết hạn lúc '+new Date(r.exp*1000).toLocaleTimeString('vi-VN'));lastExpSeen=r.exp;renewTries=0}
-    if(r&&r.i0!==undefined&&r.i1<=r.i0&&Date.now()-lastIdleFailLog>20*60e3){lastIdleFailLog=Date.now();log('Giữ phiên: ⚠ đồng hồ không-hoạt động KHÔNG reset được (còn '+Math.round((r.i1-Date.now())/60000)+' phút)')}
-    wasIn=!!(r&&r.s!==0);
-    /* Cảnh báo: gọi gqtthc lỗi (mất mạng / máy chủ 5xx) từ 2 lần liên tiếp. HTTP 4xx khác 401/403 (vd 400) là do API nhẹ dùng để ping, không phải lỗi phiên. */
-    if(r&&(r.s<0||r.s>=500)){keepFail++;if(keepFail>=2&&Date.now()-lastKeepFailWarn>2*3600e3){lastKeepFailWarn=Date.now();notify('Giữ phiên gqtthc đang lỗi','Không gọi được gqtthc '+keepFail+' lần liên tiếp. Hãy kiểm tra mạng hoặc mở ứng dụng xem trạng thái.');hookPost('⚠ Giữ phiên gqtthc lỗi '+keepFail+' lần liên tiếp');log('Giữ phiên: ⚠ lỗi '+keepFail+' lần liên tiếp (HTTP '+r.s+')')}}else if(r&&r.s>0)keepFail=0;
-    /* Cảnh báo: đồng hồ không-hoạt động không reset được và chỉ còn dưới 10 phút → sắp bị đăng xuất */
-    if(r&&r.i0!==undefined&&r.i1<=r.i0&&r.i1&&r.i1-Date.now()<10*60e3&&r.i1-Date.now()>0&&Date.now()-lastIdleWarn>3*3600e3){lastIdleWarn=Date.now();notify('Phiên gqtthc sắp bị đăng xuất','Không reset được đồng hồ không-hoạt động, còn dưới 10 phút. Hãy mở ứng dụng thao tác hoặc đăng nhập lại.');hookPost('⚠ Phiên gqtthc sắp bị đăng xuất (không-hoạt động còn <10 phút)')}
-    sessInfo={text,bad};try{win.webContents.send('sess',sessInfo)}catch(_){}
-    if(Date.now()-lastKeepLog>3600e3||lastKeepStatus!==(r&&r.s)){lastKeepLog=Date.now();lastKeepStatus=r&&r.s;log('Giữ phiên: HTTP '+(r&&r.s)+(r&&r.s>=400&&r.s<500&&r.s!==401&&r.s!==403?' (API ping không hợp lệ'+(r.b?': '+r.b:'')+' — không ảnh hưởng phiên)':'')+(r&&r.exp?' · token hết hạn lúc '+new Date(r.exp*1000).toLocaleString('vi-VN'):'')+(r&&r.i1?' · đồng hồ không-hoạt động '+(r.i1>r.i0?'đã reset':'KHÔNG reset')+' (còn '+Math.round((r.i1-Date.now())/60000)+' phút)':''))}
+    const r=await view.webContents.executeJavaScript(SESSJS),left=r.exp?r.exp*1000-Date.now():0;
+    const out=!r.s,dead=!out&&r.exp>0&&left<=0;let text,bad=false;
+    if(out||dead){
+      bad=true;text=out?'Phiên gqtthc: chưa đăng nhập':'Phiên gqtthc: ĐÃ HẾT HẠN — hãy đăng nhập lại';
+      if(wasIn&&Date.now()-lastExpWarn>30*60e3){lastExpWarn=Date.now();log('Phiên gqtthc đã hết: '+(out?'trang đã đăng xuất':'token quá hạn'));
+        const s=readSched();if(s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn||s.everyNoOn){notify('gqtthc đã hết phiên đăng nhập','Hãy mở ứng dụng và đăng nhập lại (VNeID) khi cần lấy dữ liệu.');hookPost('⚠ gqtthc đã hết phiên đăng nhập')}}
+    }else{
+      const idle=r.idle?Math.round((r.idle-Date.now())/60000):null;
+      text='Phiên gqtthc: '+(r.exp?'token còn '+Math.round(left/60000)+' phút':'đã đăng nhập')+(idle!==null&&idle>=0?' · tự đăng xuất sau '+idle+' phút không thao tác':'');
+      if(r.exp!==lastExpSeen)lastExpSeen=r.exp;
+    }
+    wasIn=!bad;sessInfo={text,bad};try{win.webContents.send('sess',sessInfo)}catch(_){}
   }catch(_){}
 }
-let _rcT=null;function recheckSoon(){clearTimeout(_rcT);_rcT=setTimeout(()=>{if(sessInfo.bad||!wasIn)keepAlive(true)},3500)}
-setInterval(()=>{if(sessInfo.bad)keepAlive(true)},20e3); /* đang báo đỏ thì cứ 20 giây thử lại */
-ipcMain.handle('keep:get',()=>({on:readKeep().on,info:sessInfo}));
-ipcMain.handle('keep:set',async(e,on)=>{fs.writeFileSync(keepFile(),JSON.stringify({on:!!on}));try{applySched()}catch(_){}if(on)keepAlive(true);return true});
+let _rcT=null;function recheckSoon(){clearTimeout(_rcT);_rcT=setTimeout(checkSess,3500)}
+setInterval(checkSess,30e3); /* chỉ đọc trong máy, không phát sinh lệnh gọi mạng */
+ipcMain.handle('sess:get',()=>sessInfo);
 /* ghi lại yêu cầu đăng nhập / đổi token của gqtthc (chỉ phương thức, đường dẫn, mã trả về). Phải gọi SAU khi app sẵn sàng. Đoạn dài có số trong đường dẫn được che. */
 function watchToken(){try{
   const wr=session.fromPartition('persist:gqtthc').webRequest,f={urls:['*://*.dcs.vn/*']};
@@ -542,8 +523,10 @@ function watchToken(){try{
 /* gqtthc tự đổi token khoảng 5 phút trước khi hết hạn. Quanh lúc đó không khởi động lượt tự động (không tải lại trang, không mở thêm cửa sổ gqtthc).
    Chừa trước 3,5 phút cho lượt đang chạy kịp xong; đổi xong thì hạn mới còn ~60 phút nên chạy lại ngay; đổi không được thì còn 3,5 phút cũng mở lại. */
 /* 1.1.223: cửa sổ tạm hoãn rộng hơn (15 phút) và chủ động gia hạn token sớm (còn <10 phút), thử lại tối đa 3 lần/token */
-const QUIET_FROM=15*60e3,QUIET_TO=3.5*60e3,RENEW_AT=10*60e3;
+const QUIET_FROM=15*60e3,QUIET_TO=3.5*60e3;
 const EXPJS="(()=>{try{const tk=localStorage.getItem('token');return tk?JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0:0}catch(e){return 0}})()";
+/* còn đăng nhập và token chưa quá hạn */
+const TOKOK="(()=>{const tk=localStorage.getItem('token');if(!tk)return false;try{const e=JSON.parse(atob(tk.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0;return !e||e*1000>Date.now()}catch(x){return true}})()";
 let quietLogged=0;
 async function tokenSwitching(){
   try{
@@ -551,14 +534,13 @@ async function tokenSwitching(){
     const exp=await view.webContents.executeJavaScript(EXPJS);
     const left=exp?exp*1000-Date.now():0;
     if(!(left>QUIET_TO&&left<=QUIET_FROM))return false;
-    if(quietLogged!==exp){quietLogged=exp;log('Giữ phiên: tạm hoãn lượt tự động vài phút để gqtthc đổi token (token cũ hết hạn lúc '+new Date(exp*1000).toLocaleTimeString('vi-VN')+')')}
+    if(quietLogged!==exp){quietLogged=exp;log('Phiên: tạm hoãn lượt tự động vài phút để gqtthc đổi token (token cũ hết hạn lúc '+new Date(exp*1000).toLocaleTimeString('vi-VN')+')')}
     return true;
   }catch(_){return false}
 }
-async function tickGate(){if(await tokenSwitching())return;tickSched()}
-setTimeout(()=>keepAlive(),60e3);setInterval(()=>keepAlive(),10*60e3);
-/* gần hết hạn token (<12 phút): kiểm tra dày hơn (3 phút) để phát hiện sớm việc làm mới token thất bại */
-setInterval(()=>{if(lastExpSeen&&lastExpSeen*1000-Date.now()<16*60e3&&lastExpSeen*1000-Date.now()>-10*60e3)keepAlive()},3*60e3);
+async function tickGate(){if(await tokenSwitching())return;
+  let ok=false;try{ok=await view.webContents.executeJavaScript(TOKOK)}catch(_){}if(!ok)return; /* chưa đăng nhập: không bắt đầu lượt tự động nào, đăng nhập lại thì chạy */
+  tickSched()}
 /* cấu hình từ xa: lấy config.json mới nhất trên GitHub (raw, không bị giới hạn API); áp dụng khi mở lại ứng dụng */
 async function syncRemoteCfg(){try{
   const r=await nfetch('https://raw.githubusercontent.com/'+REPO+'/main/config.json?_='+Date.now(),{headers:{'User-Agent':'dp-dangphi'}});if(!r.ok)return;
@@ -580,7 +562,10 @@ ipcMain.handle('runWait',async(e,{id,month,code,api,fresh})=>{fresh03=!!fresh;tr
 
 /* ===== Hẹn giờ tự chạy hằng ngày ===== */
 const schedFile=()=>path.join(app.getPath('userData'),'schedule.json');
-const readSched=()=>{try{return Object.assign({enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:60,everyNoMonths:['all'],lastEveryNo:0},JSON.parse(fs.readFileSync(schedFile(),'utf8')))}catch(e){return{enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:60,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:180,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:60,lastEveryHs:0,everyPbOn:false,everyPbMins:180,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:60,everyNoMonths:['all'],lastEveryNo:0}}};
+/* 1.1.237: khoảng cách tối thiểu giữa hai lượt tự động (phút); cài đặt cũ thấp hơn thì tự nâng lên */
+const MINM={everyMins:60,every03Mins:720,everyPbMins:720,everyHsMins:720,everyNoMins:360};
+const readSched0=()=>{try{return Object.assign({enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:180,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:1440,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:1440,lastEveryHs:0,everyPbOn:false,everyPbMins:1440,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:720,everyNoMonths:['all'],lastEveryNo:0},JSON.parse(fs.readFileSync(schedFile(),'utf8')))}catch(e){return{enabled:false,time:'06:00',ids:[],openAtLogin:false,last:'',everyOn:false,everyMins:180,everyMonth:'cur',everyMonths:[],lastEvery:0,every03On:false,every03Mins:1440,every03Month:'cur',every03Months:[],lastEvery03:0,everyHsOn:false,everyHsMins:1440,lastEveryHs:0,everyPbOn:false,everyPbMins:1440,everyPbMonth:'cur',lastEveryPb:0,everyNoOn:false,everyNoMins:720,everyNoMonths:['all'],lastEveryNo:0}}};
+const readSched=()=>{const s=readSched0();for(const k in MINM)s[k]=Math.min(1440,Math.max(MINM[k],parseInt(s[k])||1440));return s};
 const writeSched=o=>fs.writeFileSync(schedFile(),JSON.stringify(o));
 let blockId=null,schedBusy=false,busy03=false,busyPb=false,busyHs=false,busyS02=false;
 const anyBusy=()=>schedBusy||busy03||busyPb||busyHs||busyS02;
@@ -590,7 +575,7 @@ async function runAutoPar(id,label,month){
   if(!month){const nw=new Date();month=nw.getFullYear()+'-'+(nw.getMonth()+1)}
   if(batchStop&&!schedBusy&&!((id!=='dong03'&&busy03)||(id!=='phanbo'&&busyPb)||(id!=='hscx'&&busyHs)||(id!=='s02'&&busyS02)))batchStop=false; /* cờ Dừng còn sót từ lần bấm trước */
   try{
-    w=await openWorker();
+    w=await openWorker(true);
     if(!w){res='✕ không mở được luồng (chưa đăng nhập gqtthc?)';recRes(id,{err:'không mở được luồng (chưa đăng nhập gqtthc?)'})}
     else{const r=await runWaitCore(id,month,null,null,w.webContents,true);res=r.err?('✕ '+r.err):r.result==='done'?'✅ xong':(r.result==='fail'?('✕ '+String(r.msg||'').slice(0,160)):(r.need?'⚠ chưa có mã':String(r.result||'?')))}
   }catch(e){res='✕ '+(e&&e.message||e)}
@@ -602,9 +587,8 @@ async function runAutoPar(id,label,month){
   try{trackAutoFails([res.startsWith('✅')?'✅ '+(x?x.label:id):res+' '+(x?x.label:id)])}catch(_){}
 }
 function applySched(){const s=readSched();
-  const keepOn=readKeep().on;
-  if((keepOn||s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn||s.everyNoOn)&&blockId===null)blockId=powerSaveBlocker.start('prevent-app-suspension');
-  if(!keepOn&&!s.enabled&&!s.everyOn&&!s.every03On&&!s.everyPbOn&&!s.everyHsOn&&!s.everyNoOn&&blockId!==null){powerSaveBlocker.stop(blockId);blockId=null}
+  if((s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn||s.everyNoOn)&&blockId===null)blockId=powerSaveBlocker.start('prevent-app-suspension');
+  if(!s.enabled&&!s.everyOn&&!s.every03On&&!s.everyPbOn&&!s.everyHsOn&&!s.everyNoOn&&blockId!==null){powerSaveBlocker.stop(blockId);blockId=null}
   try{app.setLoginItemSettings({openAtLogin:!!s.openAtLogin})}catch(e){}}
 const say=t=>{try{win.webContents.send('status',t)}catch(e){}tipSet(String(t).replace(/\s+/g,' '))};
 const logFile=()=>path.join(app.getPath('userData'),'lich-chay.log');
@@ -623,7 +607,7 @@ async function s02Fingerprints(ids,month){const fm=/^(\d{4})-(\d{1,2})$/.exec(mo
   const targets=ids.map(id=>{const x=cfg.xa.find(v=>v.id===id);const a=x&&x.arg&&typeof x.arg==='object'?x.arg:null;const oid=a?(a.cid||a.pid):null;return oid?{id,oid}:null}).filter(Boolean);
   if(!targets.length)return{};
   const js="(async(T)=>{const tk=localStorage.getItem('token');if(!tk)return{};const d=new Date("+fd.getFullYear()+","+fd.getMonth()+",1),yy=d.getFullYear(),mm=String(d.getMonth()+1).padStart(2,'0'),last=new Date(yy,d.getMonth()+1,0).getDate();const ks='01/'+mm+'/'+yy,ke=last+'/'+mm+'/'+yy;const H={Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'};const out={};for(const t of T){try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);const r=await fetch('https://gateway-gqtthc.dcs.vn/report/s02/danh-sach',{method:'POST',headers:H,body:JSON.stringify({page:1,size:500,donViId:t.oid,fromDate:ks,toDate:ke}),signal:ac.signal});clearTimeout(to);if(!r.ok)continue;const j=await r.json();const D=j&&j.data;if(!Array.isArray(D)||!D.length)continue;let dv=0,k=0,l=0;D.forEach(z=>{dv+=+z.tongSoDangVien||0;const c=z.dangPhiDaThuCacChiBo||{};k+=+c.kyBaoCao||0;l+=+c.luyKe||0});out[t.id]=D.length+'|'+dv+'|'+k+'|'+l+'|'+mm+yy}catch(e){}}return out})("+JSON.stringify(targets)+")";
-  try{return await view.webContents.executeJavaScript(js)||{}}catch(e){return{}}
+  try{return await view.webContents.executeJavaScript(gated(js))||{}}catch(e){return{}}
 }
 /* Lượt tự động chạy 5–30 phút/lần: không báo mỗi lượt; chỉ báo khi một xã lỗi liên tiếp (lần 2, rồi mỗi 12 lượt) và khi phục hồi */
 const failStreak={};
@@ -643,13 +627,10 @@ async function runBatchMain(ids,label,opts){
   /* lượt tự động / theo giờ hẹn chạy ở cửa sổ ẩn, không đụng khung gqtthc người dùng đang thao tác */
   const bg=/^(🔁|⏰)/.test(label);
   /* tải lại khung gqtthc để làm mới phiên: luôn với lượt bấm tay; lượt chạy ẩn chỉ khi khung không còn ở gqtthc (trang lỗi…) hoặc token đã quá hạn, và không phải đang ở trang đăng nhập VNeID */
-  let reload=true;
-  if(bg){try{const u=view.webContents.getURL(),o=u?new URL(u).origin:'';
-    if(o===VNEID_ORIGIN)reload=false;
-    else if(o==='https://gqtthc.dcs.vn'){const exp=await view.webContents.executeJavaScript(EXPJS);reload=!!exp&&exp*1000<=Date.now()}}catch(_){}}
+  let reload=!bg;
   if(reload){try{await new Promise(r=>{view.webContents.once('did-finish-load',r);view.webContents.loadURL(cfg.home);setTimeout(r,20000)});await new Promise(r=>setTimeout(r,2500))}catch(e){}}
   if(stopped())return quit();
-  let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(e){}
+  let tok=false;try{tok=await view.webContents.executeJavaScript(TOKOK)}catch(e){}
   if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng';say(t);log(t);if(/^🔁/.test(label))recAutoDp(false,'chưa đăng nhập gqtthc');notify('ĐỒNG BỘ DVC LÀO CAI — hết phiên đăng nhập','gqtthc đã hết phiên. Hãy mở ứng dụng và đăng nhập lại để lần chạy sau lấy được dữ liệu.');hookPost('⚠ '+t);try{win.show()}catch(_){}return false}
   /* lượt tự động: bỏ qua xã không đổi (S02) */
   let skippedN=0,fpNow={},fpState=null;const fk=id=>month===now.getFullYear()+'-'+(now.getMonth()+1)?id:id+'@'+month; /* nhớ riêng từng tháng */
@@ -668,12 +649,12 @@ async function runBatchMain(ids,label,opts){
   batchStop=false;
   const rm=readRM();
   if(rm.mode==='par'&&ids.length>1){
-    const out=await runPool(ids,month,rm.conc,(d,t,l)=>say(label+' ('+d+'/'+t+') song song · '+l));
+    const out=await runPool(ids,month,rm.conc,(d,t,l)=>say(label+' ('+d+'/'+t+') song song · '+l),bg);
     ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id);if(x)res.push(fmtRes(x.label,out[id]))});
   }else{
   let w=null;
   try{
-  if(bg&&ids.length)w=await openWorker();
+  if(bg&&ids.length)w=await openWorker(true);
   for(let i=0;i<ids.length;i++){
     const id=ids[i],x=cfg.xa.find(v=>v.id===id);if(!x)continue;
     if(stopped()){res.push('■ '+x.label+' dừng');break}
@@ -682,7 +663,7 @@ async function runBatchMain(ids,label,opts){
     if(!bg)r=await runWaitCore(id,month);
     else if(!w)r={err:'không mở được cửa sổ chạy ẩn (chưa đăng nhập gqtthc?)'};
     else{r=await runWaitCore(id,month,null,null,w.webContents,true);
-      if(w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Cửa sổ nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);r=await runWaitCore(id,month,null,null,w.webContents,true)}}
+      if(!bg&&w._light&&!batchStop&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();log('Cửa sổ nhẹ không chạy được ('+id+') → chuyển sang trang đầy đủ và chạy lại đơn vị này');await workerFull(w);r=await runWaitCore(id,month,null,null,w.webContents,true)}}
     if(r.need){res.push('⚠ '+x.label+' (chưa có mã)');continue}
     if(r.err){res.push('✕ '+x.label+': '+r.err);continue}
     if(r.result==='done')res.push('✅ '+x.label);else if(r.result==='stop'){res.push('■ '+x.label+' dừng');break}else if(r.result==='cancel'){res.push('↷ '+x.label+' bị gián đoạn (đã bỏ qua, chạy tiếp xã sau)')}else res.push('✕ '+x.label+': '+String(r.msg||'lỗi').slice(0,60));
@@ -708,7 +689,7 @@ async function reconcileS02(label){
   let tok=false;try{tok=await view.webContents.executeJavaScript("!!localStorage.getItem('token')")}catch(_){}
   if(!tok){const t='⚠ '+label+': chưa đăng nhập gqtthc nên chưa đối chiếu được';log(t);return t}
   const js="(async(T,ks,ke)=>{const tk=localStorage.getItem('token');const H={Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'};const out={};for(const t of T){try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);const r=await fetch('https://gateway-gqtthc.dcs.vn/report/s02/danh-sach',{method:'POST',headers:H,body:JSON.stringify({page:1,size:500,donViId:t.oid,fromDate:ks,toDate:ke}),signal:ac.signal});clearTimeout(to);if(!r.ok){out[t.id]={err:'HTTP '+r.status};continue}const j=await r.json();out[t.id]=(j.data||[]).map(z=>[z.tenToChucDang,+z.tongSoDangVien||0,+((z.dangPhiDaThuCacChiBo||{}).kyBaoCao)||0])}catch(e){out[t.id]={err:String(e&&e.message||e).slice(0,40)}}}return out})("+JSON.stringify(targets.map(t=>({id:t.id,oid:t.oid})))+",'01/"+pm+"/"+yy+"','"+lastD+"/"+pm+"/"+yy+"')";
-  let S;try{S=await view.webContents.executeJavaScript(js)||{}}catch(e){const t='⚠ '+label+': lỗi lấy S02 — '+String(e&&e.message||e).slice(0,60);log(t);return t}
+  let S;try{S=await view.webContents.executeJavaScript(gated(js))||{}}catch(e){const t='⚠ '+label+': lỗi lấy S02 — '+String(e&&e.message||e).slice(0,60);log(t);return t}
   const lines=[];let tot=0,bad=0,err=0;
   for(const t of targets){
     const a=S[t.id];if(!a||a.err){err++;lines.push(t.label+': không lấy được S02'+(a&&a.err?' ('+a.err+')':''));continue}
@@ -746,7 +727,7 @@ const noMonths=(sel,now)=>monList(noSel(sel),'',now).filter(m=>{const a=m.split(
 async function noPrint(ids,month){
   const [y,m]=month.split('-').map(Number),mm=String(m).padStart(2,'0'),body={kyNopStart:'01/'+mm+'/'+y,kyNopEnd:new Date(y,m,0).getDate()+'/'+mm+'/'+y,parentId:2122408,hasChildren:true,page:1,size:500};
   const js="(async()=>{const tk=localStorage.getItem('token');if(!tk)return[];const ac=new AbortController(),to=setTimeout(()=>ac.abort(),90000);try{const r=await fetch('https://gateway-gqtthc.dcs.vn/report/dashboard/danh-sach-theo-doi-dang-phi',{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify("+JSON.stringify(body)+")});if(!r.ok)return[];const j=await r.json();return(j.data||[]).map(x=>[x.tenDonVi,[x.tongSoLuongDangVien,x.soLuongDangVienMienGiam,x.tongSoHoSoDaDuyetDaNop,x.tongSoHoSoDaDuyetChuaNop,x.tongSoTienDaKhaiBao,x.tongSoTienDaNop].join('|')])}catch(e){return[]}finally{clearTimeout(to)}})()";
-  let L=[];try{L=await view.webContents.executeJavaScript(js)||[]}catch(_){}
+  let L=[];try{L=await view.webContents.executeJavaScript(gated(js))||[]}catch(_){}
   const M=new Map(L.map(a=>[normName(a[0]),a[1]])),out={};
   ids.forEach(id=>{const x=cfg.xa.find(v=>v.id===id),n=normName(String(x&&x.label||'').replace(/^ĐP\s*/,''));const v=M.get('dang bo xa '+n)||M.get('dang bo phuong '+n);if(v)out[id]=v});
   return out;
@@ -768,11 +749,11 @@ async function runNoCore(months,label,say1,dur){
   if(!tok)return fin({err:'chưa đăng nhập gqtthc'},'⚠ '+label+': chưa đăng nhập gqtthc — hãy đăng nhập lại trong ứng dụng');
   const xa=cfg.xa.filter(x=>!x.own&&!x.extra&&x.id!=='tthc').map(x=>x.id),lab=id=>((cfg.xa.find(v=>v.id===id)||{}).label||id).replace(/^ĐP\s*/,'');
   const why=r=>String(r&&(r.err||r.msg||(r.need&&'chưa có mã đồng bộ'))||'không có kết quả').slice(0,60);
-  const seqRun=async(ids,mo,note)=>{const out={};let w=null;try{w=await openWorker();
+  const auto=/^🔁/.test(label),seqRun=async(ids,mo,note)=>{const out={};let w=null;try{w=await openWorker(auto);
       for(const id of ids){if(stopped())break;note(lab(id));
         if(!w){out[id]={err:'không mở được cửa sổ chạy ẩn'};continue}
         let r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}));
-        if(w._light&&!stopped()&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();await workerFull(w);r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}))}
+        if(!auto&&w._light&&!stopped()&&r&&(r.err||(r.result==='fail'&&/Không thấy tiến độ/.test(String(r.msg||''))))&&!(await tokenNear())){lightOff();await workerFull(w);r=await runWaitCore(id,mo,null,null,w.webContents,true).catch(e=>({err:String(e&&e.message||e)}))}
         out[id]=r}
     }finally{if(w){try{w.destroy()}catch(_){}}}return out};
   const n=months.length,tinh=async(mo,head)=>{ /* toàn tỉnh 103 đơn vị; lỗi thì thử lại đúng 1 lần */
@@ -793,7 +774,7 @@ async function runNoCore(months,label,say1,dur){
     const fp=await noPrint(xa,mo),old=readFp();if(stopped())break;
     const need=xa.filter(id=>{const o=old[key(id)];return!(fp[id]&&o&&o.fp===fp[id]&&Date.now()-(o.full||0)<24*3600e3)});
     skipN+=xa.length-need.length;if(!need.length)continue;
-    const xaRun=async ids=>rm.mode==='par'&&ids.length>1?runPool(ids,mo,rm.conc,(d,t,l)=>say1(head+' · xã có trang riêng ('+d+'/'+t+') '+l)):seqRun(ids,mo,l=>say1(head+' · '+l));
+    const xaRun=async ids=>rm.mode==='par'&&ids.length>1?runPool(ids,mo,rm.conc,(d,t,l)=>say1(head+' · xã có trang riêng ('+d+'/'+t+') '+l),auto):seqRun(ids,mo,l=>say1(head+' · '+l));
     batchStop=false;
     const out=await xaRun(need);if(stopped())break;
     let f=need.filter(id=>!out[id]||out[id].result!=='done');const re=f.filter(id=>!(out[id]&&out[id].need));
@@ -820,21 +801,21 @@ ipcMain.handle('no:run',async(e,sel)=>{
 function tickSched(){
   const s=readSched();
   /* tự động Đồng bộ 03 thủ tục (tháng hiện tại): cứ mỗi N phút */
-  if(s.every03On&&!busy03&&Date.now()-(s.lastEvery03||0)>=Math.max(10,+s.every03Mins||180)*60000){
+  if(s.every03On&&!busy03&&Date.now()-(s.lastEvery03||0)>=s.every03Mins*60000){
     s.lastEvery03=Date.now();writeSched(s);busy03=true;
     const ms=monList(s.every03Months,s.every03Month),sq=stopSeq;(async()=>{for(let i=0;i<ms.length;i++){if(stopSeq!==sq)break;await runAutoPar('dong03','🔁 Tự động 03'+mTag(ms,i),ms[i])}})().catch(()=>{}).finally(()=>{busy03=false})}
   /* tự động Theo dõi phân bổ đảng phí (tháng hiện tại): cứ mỗi N phút */
-  if(s.everyPbOn&&!busyPb&&Date.now()-(s.lastEveryPb||0)>=Math.max(10,+s.everyPbMins||180)*60000){
+  if(s.everyPbOn&&!busyPb&&Date.now()-(s.lastEveryPb||0)>=s.everyPbMins*60000){
     s.lastEveryPb=Date.now();writeSched(s);busyPb=true;
     /* 1.1.222: chạy lần lượt từng tháng đã tích (không song song); bấm Dừng thì bỏ các tháng còn lại */
     const pbMs=monList(s.everyPbMonths,s.everyPbMonth),sq0=stopSeq;
     (async()=>{for(let i=0;i<pbMs.length;i++){if(stopSeq!==sq0)break;await runAutoPar('phanbo','🔁 Tự động phân bổ'+mTag(pbMs,i),pbMs[i])}})().catch(()=>{}).finally(()=>{busyPb=false})}
   /* tự động Hồ sơ chờ xử lý: cứ mỗi N phút (không phụ thuộc tháng) */
-  if(s.everyHsOn&&!busyHs&&Date.now()-(s.lastEveryHs||0)>=Math.max(10,+s.everyHsMins||60)*60000){
+  if(s.everyHsOn&&!busyHs&&Date.now()-(s.lastEveryHs||0)>=s.everyHsMins*60000){
     s.lastEveryHs=Date.now();writeSched(s);busyHs=true;
     runAutoPar('hscx','🔁 Tự động hồ sơ chờ xử lý',null).catch(()=>{}).finally(()=>{busyHs=false})}
-  /* Sổ S05: mỗi ngày 1 lần (20 giờ sau lần thành công), chỉ khi đã đăng nhập gqtthc và đã có mật khẩu; lỗi thì 2 giờ sau thử lại */
-  if(!busyS02&&Date.now()-(s.lastS02Ok||0)>=20*3600e3&&Date.now()-(s.lastS02Try||0)>=2*3600e3&&xaList().some(x=>x.id==='s02')){
+  /* Sổ S05: mỗi ngày 1 lần (20 giờ sau lần thành công), chỉ khi đã đăng nhập gqtthc và đã có mật khẩu; lỗi thì hôm sau mới thử lại */
+  if(!busyS02&&Date.now()-(s.lastS02Ok||0)>=20*3600e3&&Date.now()-(s.lastS02Try||0)>=20*3600e3&&xaList().some(x=>x.id==='s02')){
     const c=readCodes();
     if(c.s02||(c.s02===undefined&&(c.phanbo||c.tthc))){
       busyS02=true;
@@ -845,12 +826,12 @@ function tickSched(){
         if(stopSeq!==seq){log('Sổ S05 hằng ngày: bỏ qua vì đã bấm Dừng');return}
         await runAutoPar('s02','🗓 Sổ S05 hằng ngày',null)})().catch(()=>{}).finally(()=>{busyS02=false})}}
   /* tự động Đồng bộ nợ: dùng chung khoá schedBusy với lượt lấy đảng phí nên hai lượt không chạy chồng nhau; đặt TRƯỚC lượt đảng phí để lượt 5 phút/lần không chiếm chỗ mãi */
-  if(s.everyNoOn&&!schedBusy&&!noWait&&Date.now()-lastActive>180000&&Date.now()-(s.lastEveryNo||0)>=Math.max(15,+s.everyNoMins||60)*60000){
+  if(s.everyNoOn&&!schedBusy&&!noWait&&Date.now()-lastActive>180000&&Date.now()-(s.lastEveryNo||0)>=s.everyNoMins*60000){
     s.lastEveryNo=Date.now();writeSched(s);schedBusy=true;
-    runNo(noMonths(s.everyNoMonths),'🔁 Tự động đồng bộ nợ').then(t=>{if(/chưa đăng nhập/.test(t)){const z=readSched();z.lastEveryNo=Date.now()-Math.max(0,(Math.max(15,+z.everyNoMins||60)-5)*60000);writeSched(z)}}).catch(e=>log('Đồng bộ nợ lỗi: '+(e&&e.message||e))).finally(()=>{schedBusy=false});return}
+    runNo(noMonths(s.everyNoMonths),'🔁 Tự động đồng bộ nợ').then(t=>{if(/chưa đăng nhập/.test(t)){const z=readSched();z.lastEveryNo=Date.now()-Math.max(0,(z.everyNoMins-5)*60000);writeSched(z)}}).catch(e=>log('Đồng bộ nợ lỗi: '+(e&&e.message||e))).finally(()=>{schedBusy=false});return}
   if(noWait)return; /* đang có người bấm 💰 Đồng bộ nợ chờ tới lượt */
   /* tự động lấy dữ liệu định kỳ: cứ mỗi N phút chạy các xã đã tích */
-  if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=Math.max(5,+s.everyMins||60)*60000){
+  if(s.everyOn&&!schedBusy&&s.ids.length&&Date.now()-lastActive>180000&&Date.now()-(s.lastEvery||0)>=s.everyMins*60000){
     s.lastEvery=Date.now();writeSched(s);schedBusy=true;
     /* tháng mới nhất trước để số tháng hiện tại lên sớm; bấm Dừng hoặc mất phiên thì bỏ các tháng còn lại */
     const ms=monList(s.everyMonths,s.everyMonth).reverse(),sq=stopSeq;
@@ -863,7 +844,7 @@ function tickSched(){
   runBatchMain(s.ids,'⏰ Tự chạy').then(()=>reconcileS02('Đối chiếu sau lượt tự chạy')).catch(()=>{}).finally(()=>{schedBusy=false});
 }
 ipcMain.handle('sched:get',()=>readSched());
-ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(5,parseInt(o.everyMins)||60)),everyMonth:'cur',everyMonths:monSel(o.everyMonths),every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(10,parseInt(o.every03Mins)||180)),every03Month:'cur',every03Months:monSel(o.every03Months),everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(10,parseInt(o.everyHsMins)||60)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(10,parseInt(o.everyPbMins)||180)),everyPbMonth:'cur',everyPbMonths:monSel(o.everyPbMonths),everyNoOn:!!o.everyNoOn,everyNoMins:Math.min(1440,Math.max(15,parseInt(o.everyNoMins)||60)),everyNoMonths:noSel(o.everyNoMonths)});if(!old.everyNoOn&&s.everyNoOn)s.lastEveryNo=0;if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
+ipcMain.handle('sched:set',(e,o)=>{const old=readSched();const s=Object.assign({},old,{enabled:!!o.enabled,time:/^\d\d:\d\d$/.test(o.time)?o.time:'06:00',ids:Array.isArray(o.ids)?o.ids:[],openAtLogin:!!o.openAtLogin,everyOn:!!o.everyOn,everyMins:Math.min(1440,Math.max(MINM.everyMins,parseInt(o.everyMins)||1440)),everyMonth:'cur',everyMonths:monSel(o.everyMonths),every03On:!!o.every03On,every03Mins:Math.min(1440,Math.max(MINM.every03Mins,parseInt(o.every03Mins)||1440)),every03Month:'cur',every03Months:monSel(o.every03Months),everyHsOn:!!o.everyHsOn,everyHsMins:Math.min(1440,Math.max(MINM.everyHsMins,parseInt(o.everyHsMins)||1440)),everyPbOn:!!o.everyPbOn,everyPbMins:Math.min(1440,Math.max(MINM.everyPbMins,parseInt(o.everyPbMins)||1440)),everyPbMonth:'cur',everyPbMonths:monSel(o.everyPbMonths),everyNoOn:!!o.everyNoOn,everyNoMins:Math.min(1440,Math.max(MINM.everyNoMins,parseInt(o.everyNoMins)||1440)),everyNoMonths:noSel(o.everyNoMonths)});if(!old.everyNoOn&&s.everyNoOn)s.lastEveryNo=0;if(!old.everyPbOn&&s.everyPbOn)s.lastEveryPb=0;if(!old.everyHsOn&&s.everyHsOn)s.lastEveryHs=0;if(!old.every03On&&s.every03On)s.lastEvery03=0;if(!old.everyOn&&s.everyOn)s.lastEvery=0;if((!old.enabled&&s.enabled)||old.time!==s.time)s.last='';writeSched(s);applySched();return s});
 ipcMain.handle('sched:runnow',async()=>{const s=readSched();if(schedBusy||!s.ids.length)return false;schedBusy=true;try{await runBatchMain(s.ids,'⏰ Chạy thử')}finally{schedBusy=false}return true});
 ipcMain.handle('log:add',(e,t)=>{log(String(t).slice(0,600));return true});
 ipcMain.handle('sched:openlog',async()=>{const f=logFile();try{if(!fs.existsSync(f))fs.writeFileSync(f,'Nhật ký chạy ĐP (chưa có lần chạy nào)\n')}catch(err){}return await shell.openPath(f)||f});

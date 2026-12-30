@@ -228,7 +228,9 @@ final class VC: UIViewController, WKNavigationDelegate, WKUIDelegate {
         } else {
             argJs = jsq("")
         }
-        guard let bm = readAsset(file) else { say("Thiếu file " + file); return }
+        guard let bm0 = readAsset(file) else { say("Thiếu file " + file); return }
+        guard let gate = readAsset("bm/_gate.js") else { say("Thiếu file bm/_gate.js"); return }
+        let bm = gate + "\nvar fetch=__dpGate(window.fetch.bind(window));\n" + bm0
         let js = PRE + "(()=>{try{localStorage.setItem(" + jsq(key) + "," + jsq(code) + ")}catch(e){}\n" + bm + "\n(" + fn + ")(" + argJs + ")})();void 0"
         web.evaluateJavaScript(js) { _, err in
             if let e = err { self.say("⚠ Lỗi: " + e.localizedDescription) }

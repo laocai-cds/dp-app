@@ -110,7 +110,7 @@ function apiBookmarklet(C){
               L.forEach(y=>{const z=Object.assign({},y,{tenDonVi:String(x.tenDonVi).trim()+' › '+String(y.tenDonVi).trim()});kid.set(fold(z.tenDonVi),z);kn++});break}}
           doneX++;say('Đang lấy các chi bộ trường học… '+doneX+'/'+schoolsX.length,false,true);
         };
-        let qx=0;await Promise.all(Array.from({length:5},async()=>{while(qx<schoolsX.length){if(dead)return;await oneX(schoolsX[qx++])}}));
+        let qx=0;await Promise.all(Array.from({length:2},async()=>{while(qx<schoolsX.length){if(dead)return;await oneX(schoolsX[qx++])}}));
         if(kid.size){const keep=list.filter(x=>!/^chi bộ trường/i.test(String(x.tenDonVi||'').trim()));list=keep.concat([...kid.values()]);say('Đã lấy thêm '+kid.size+' chi bộ trực thuộc các Đảng bộ trường.',false,true)}
       }catch(e){}
       if(!list.length)throw new Error('API không trả đơn vị nào.');
