@@ -15,3 +15,6 @@ Mã lấy số liệu từng xã nằm ở `bm/`.
 
 ## Khóa ký app Android
 Theo quyết định giữ khóa cũ (để điện thoại cập nhật đè, không phải gỡ cài), app ký bằng `android/dp.keystore` (alias dp) ngay trong kho. Khóa này ĐÃ CÔNG KHAI trong lịch sử kho, nên app vẫn có thể bị người khác ký giả — chấp nhận rủi ro này. Khi nào muốn đổi sang khóa riêng (an toàn hơn, nhưng mỗi điện thoại phải gỡ-cài một lần), dùng `tools/tao-khoa-apk.ps1`.
+
+## Chứng chỉ gqtthc trên Android
+Máy chủ gqtthc thiếu CA trung gian nên Android báo lỗi chứng chỉ (máy tính không báo). App chỉ bỏ qua ĐÚNG lỗi "chuỗi chưa được tin cậy" cho các máy chủ gqtthc/VNeID; các lỗi khác (tên miền sai, hết hạn) vẫn chặn.

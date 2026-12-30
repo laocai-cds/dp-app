@@ -10,3 +10,6 @@ ios/build/
 *.p12
 *.pfx
 *.jks
+/nut.png
+/can.png
+/app-that.png
