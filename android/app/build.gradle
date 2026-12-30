@@ -9,21 +9,18 @@ android {
         versionCode = Integer.parseInt((project.findProperty('vcode') ?: '1').toString())
         versionName = (project.findProperty('vname') ?: '1.0').toString()
     }
-    /* Khóa ký KHÔNG nằm trong kho mã. Workflow đọc từ GitHub Secrets rồi truyền qua biến môi trường. */
-    def khoa = System.getenv('APK_KEYSTORE')
+    /* Giữ khóa ký cũ (alias dp) để điện thoại cập nhật đè, không phải gỡ cài. Khóa này đã công khai trong lịch sử kho. */
     signingConfigs {
         dp {
-            if (khoa) {
-                storeFile file(khoa)
-                storeType 'pkcs12'
-                storePassword System.getenv('APK_KEYSTORE_PASS')
-                keyAlias System.getenv('APK_KEY_ALIAS')
-                keyPassword System.getenv('APK_KEYSTORE_PASS')
-            }
+            storeFile file('../dp.keystore')
+            storeType 'pkcs12'
+            storePassword 'dpdangphi'
+            keyAlias 'dp'
+            keyPassword 'dpdangphi'
         }
     }
     buildTypes {
-        release { signingConfig khoa ? signingConfigs.dp : null; minifyEnabled false }
+        release { signingConfig signingConfigs.dp; minifyEnabled false }
         /* bản thử: tên gói riêng (….thu) nên cài song song, không đụng app chính */
         debug { applicationIdSuffix '.thu' }
     }

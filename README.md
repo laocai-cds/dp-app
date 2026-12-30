@@ -14,4 +14,4 @@ Mỗi lần push lên `main`, GitHub Actions tự đóng gói và tạo/cập nh
 Mã lấy số liệu từng xã nằm ở `bm/`.
 
 ## Khóa ký app Android
-Khóa ký không nằm trong kho mã. Người quản lý chạy `tools/tao-khoa-apk.ps1` một lần trên máy Windows, rồi lưu hai mục bí mật `APK_KEYSTORE_B64` và `APK_KEYSTORE_PASS` ở Settings → Secrets and variables → Actions. Khóa cũ `android/dp.keystore` đã lộ công khai nên bỏ hẳn, không dùng lại.
+Theo quyết định giữ khóa cũ (để điện thoại cập nhật đè, không phải gỡ cài), app ký bằng `android/dp.keystore` (alias dp) ngay trong kho. Khóa này ĐÃ CÔNG KHAI trong lịch sử kho, nên app vẫn có thể bị người khác ký giả — chấp nhận rủi ro này. Khi nào muốn đổi sang khóa riêng (an toàn hơn, nhưng mỗi điện thoại phải gỡ-cài một lần), dùng `tools/tao-khoa-apk.ps1`.

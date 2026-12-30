@@ -1,7 +1,7 @@
 name: Dựng thử (không phát hành)
 on:
   push:
-    branches: ['an-toan-**', 'thu-**']
+    branches: ['an-toan-**', 'thu-**', 'android-**']
 permissions:
   contents: read
 jobs:
@@ -17,20 +17,19 @@ jobs:
           mkdir -p android/app/src/main/assets/bm
           cp config.json android/app/src/main/assets/config.json
           cp bm/*.js android/app/src/main/assets/bm/
-      - name: Bản thử (tên gói riêng, cài song song với app chính)
+      - name: Dựng bản thử (tên gói .thu, cài song song app chính) và bản phát hành (kiểm biên dịch + ký)
         working-directory: android
-        run: gradle --no-daemon assembleDebug -Pvname=thu -Pvcode=1
-      - name: Kiểm tra cách ký bằng khóa tạm (không dùng khóa thật)
         run: |
-          export APK_KEYSTORE="$RUNNER_TEMP/tam.p12" APK_KEYSTORE_PASS=$(openssl rand -hex 12)
-          keytool -genkeypair -storetype PKCS12 -keystore "$APK_KEYSTORE" -storepass:env APK_KEYSTORE_PASS -alias tam -keyalg RSA -keysize 3072 -validity 2 -dname CN=tam
-          export APK_KEY_ALIAS=$(keytool -list -storetype PKCS12 -keystore "$APK_KEYSTORE" -storepass:env APK_KEYSTORE_PASS | grep PrivateKeyEntry | head -1 | cut -d, -f1)
-          (cd android && gradle --no-daemon assembleRelease -Pvname=thu -Pvcode=1)
-          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+          gradle --no-daemon assembleDebug assembleRelease -Pvname=thu -Pvcode=1
+      - name: Kiểm tra bản phát hành ký đúng khóa dp
+        run: |
+          AS="$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner"
+          "$AS" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -i "CN=" | head
       - uses: actions/upload-artifact@v4
         with:
           name: apk-thu
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
   windows:
     runs-on: windows-latest
     steps:

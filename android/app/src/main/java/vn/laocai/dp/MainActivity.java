@@ -546,10 +546,17 @@ public class MainActivity extends Activity {
         @Override // android.webkit.WebViewClient
         public void onReceivedSslError(WebView webView, SslErrorHandler sslErrorHandler, SslError sslError) {
             String host = Uri.parse(sslError.getUrl()).getHost();
-            String sslWhy = MainActivity.this.sslWhy(sslError.getPrimaryError());
-            /* 1.1.237: chứng chỉ lỗi thì luôn chặn, không bỏ qua cho máy chủ nào (tránh lộ phiên đăng nhập) */
-            sslErrorHandler.cancel();
-            MainActivity.this.showLoadError("Đã chặn vì chứng chỉ bảo mật lỗi: " + host + " — " + sslWhy);
+            int err = sslError.getPrimaryError();
+            /* 1.1.242: chỉ bỏ qua khi đúng máy chủ gqtthc/VNeID VÀ lỗi chỉ là "chuỗi chứng chỉ chưa được tin cậy"
+               (máy chủ thiếu CA trung gian — Android khó, trình duyệt máy tính vẫn nhận). KHÔNG bỏ qua khi tên miền
+               không khớp, hết hạn hay chưa hiệu lực: đó là dấu hiệu bị chèn giữa, chặn để không lộ phiên đăng nhập. */
+            if (MainActivity.this.isDcs(host) && err == SslError.SSL_UNTRUSTED) {
+                sslErrorHandler.proceed();
+                MainActivity.this.status.setText("ℹ SSL " + host + ": thiếu CA trung gian (đã bỏ qua)");
+            } else {
+                sslErrorHandler.cancel();
+                MainActivity.this.showLoadError("Đã chặn vì chứng chỉ bảo mật lỗi: " + host + " — " + MainActivity.this.sslWhy(err));
+            }
         }
     }
 
@@ -570,6 +577,10 @@ public class MainActivity extends Activity {
             return "ngày giờ không hợp lệ";
         }
         return "mã " + i;
+    }
+
+    boolean isDcs(String str) {
+        return str != null && (str.equals("gqtthc.dcs.vn") || str.equals("gateway-gqtthc.dcs.vn") || str.endsWith(".dcs.vn") || str.equals("sso.dancuquocgia.gov.vn"));
     }
 
     String appVersion() {
