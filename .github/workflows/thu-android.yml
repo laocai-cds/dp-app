@@ -1,7 +1,7 @@
-name: Dựng thử Android (không phát hành)
+name: Dựng thử (không phát hành)
 on:
   push:
-    branches: ['giam-tai-**']
+    branches: ['an-toan-**', 'thu-**']
 permissions:
   contents: read
 jobs:
@@ -17,9 +17,45 @@ jobs:
           mkdir -p android/app/src/main/assets/bm
           cp config.json android/app/src/main/assets/config.json
           cp bm/*.js android/app/src/main/assets/bm/
-      - working-directory: android
-        run: gradle --no-daemon assembleRelease -Pvname=1.1.237-thu -Pvcode=135
+      - name: Bản thử (tên gói riêng, cài song song với app chính)
+        working-directory: android
+        run: gradle --no-daemon assembleDebug -Pvname=thu -Pvcode=1
+      - name: Kiểm tra cách ký bằng khóa tạm (không dùng khóa thật)
+        run: |
+          export APK_KEYSTORE="$RUNNER_TEMP/tam.p12" APK_KEYSTORE_PASS=$(openssl rand -hex 12)
+          keytool -genkeypair -storetype PKCS12 -keystore "$APK_KEYSTORE" -storepass:env APK_KEYSTORE_PASS -alias tam -keyalg RSA -keysize 3072 -validity 2 -dname CN=tam
+          export APK_KEY_ALIAS=$(keytool -list -storetype PKCS12 -keystore "$APK_KEYSTORE" -storepass:env APK_KEYSTORE_PASS | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          (cd android && gradle --no-daemon assembleRelease -Pvname=thu -Pvcode=1)
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk-thu
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Đóng gói bộ cài
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Đóng gói bản zip và kiểm tra không lọt tệp thừa
+        shell: bash
+        run: |
+          CMD=$(grep "npx @electron/packager" .github/workflows/build.yml | sed 's/^ *//'); eval "$CMD"
+          npx asar list dist/DP-DangPhi-win32-x64/resources/app.asar | tr '\\' '/' | grep -v node_modules | tee ds.txt
+          ! grep -E "keystore|^/(android|ios|pwa|tools|apps-script)" ds.txt
+      - name: Mở thử ứng dụng 20 giây
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/DP-DangPhi-win32-x64/DP-DangPhi.exe -PassThru; Start-Sleep 20
+          if ($p.HasExited) { throw "Ứng dụng tự thoát, mã $($p.ExitCode)" }; "Ứng dụng đang chạy bình thường"; Stop-Process -Id $p.Id -Force
+      - name: Kiểm tra cú pháp script tạo khóa
+        shell: powershell
+        run: |
+          $e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/tao-khoa-apk.ps1",[ref]$null,[ref]$e); if ($e) { $e; exit 1 }; "OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bo-cai-windows-thu
+          path: release/DongBo-DVCLaoCai-Setup.exe

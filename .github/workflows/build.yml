@@ -21,15 +21,13 @@ jobs:
       - name: Đóng gói
         shell: bash
         run: |
-          npx @electron/packager . DP-DangPhi --platform=win32 --arch=x64 --icon=build/icon.ico --out=dist --overwrite --ignore="^/dist" --ignore="\.zip$" --ignore="^/\.github" --ignore="^/release"
+          npx @electron/packager . DP-DangPhi --platform=win32 --arch=x64 --icon=build/icon.ico --out=dist --overwrite --ignore="^/dist" --ignore="\.zip$" --ignore="^/\.github" --ignore="^/release" --ignore="^/(android|ios|pwa|apps-script|tools|preview)(/|$)" --ignore="^/(README.md|package-lock.json)$" --ignore="keystore"
           D=dist/DP-DangPhi-win32-x64
           for f in $D/locales/*.pak; do case $(basename $f) in en-US.pak|vi.pak) ;; *) rm "$f";; esac; done
           rm -f $D/LICENSES.chromium.html
           cp config.json $D/config.json
           cp HUONG-DAN.txt $D/HUONG-DAN.txt
           EV=$(node -p "require('electron/package.json').version")
-          cp $D/resources/app.asar "app-electron-$EV.asar.bin"
-          cp config.json dp-config.json
           cd dist && 7z a -tzip -mx=9 ../DP-DangPhi-win32-x64.zip DP-DangPhi-win32-x64
       - name: Bộ cài một file (Setup.exe)
         continue-on-error: true
@@ -54,8 +52,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: |
             DP-DangPhi-win32-x64.zip
-            app-electron-*.asar.bin
-            dp-config.json
             latest.json
             release/DongBo-DVCLaoCai-Setup.exe
             release/DongBo-DVCLaoCai-Setup-v*.exe

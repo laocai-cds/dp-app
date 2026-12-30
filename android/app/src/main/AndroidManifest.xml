@@ -9,7 +9,7 @@
         android:usesCleartextTraffic="false">
         <provider
             android:name=".ApkProvider"
-            android:authorities="vn.laocai.dp.apk"
+            android:authorities="${applicationId}.apk"
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity

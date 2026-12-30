@@ -24,8 +24,20 @@ jobs:
           mkdir -p android/app/src/main/assets/bm
           cp config.json android/app/src/main/assets/config.json
           cp bm/*.js android/app/src/main/assets/bm/
+      - name: Lấy khóa ký từ GitHub Secrets
+        env:
+          KHOA: ${{ secrets.APK_KEYSTORE_B64 }}
+          PASS: ${{ secrets.APK_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KHOA" ] || [ -z "$PASS" ]; then echo "::error::Chưa có APK_KEYSTORE_B64 / APK_KEYSTORE_PASS trong Settings → Secrets → Actions. Xem tools/tao-khoa-apk.ps1"; exit 1; fi
+          F="$RUNNER_TEMP/dp.p12"; printf '%s' "$KHOA" | base64 -d > "$F"
+          AL=$(keytool -list -storetype PKCS12 -keystore "$F" -storepass:env PASS | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          [ -n "$AL" ] || { echo "::error::Không đọc được khóa ký (sai mật khẩu hoặc tệp hỏng)"; exit 1; }
+          echo "APK_KEYSTORE=$F" >> "$GITHUB_ENV"; echo "APK_KEY_ALIAS=$AL" >> "$GITHUB_ENV"
       - name: Đóng gói APK
         working-directory: android
+        env:
+          APK_KEYSTORE_PASS: ${{ secrets.APK_KEYSTORE_PASS }}
         run: gradle --no-daemon assembleRelease -Pvname=${{ steps.ver.outputs.v }} -Pvcode=${{ github.run_number }}
       - name: Đổi tên APK và ghi android.json (nút "Cập nhật" trong app đọc file này)
         run: |
@@ -33,12 +45,15 @@ jobs:
           cp DongBo-DVCLaoCai.apk DP-DangPhi.apk # bản tên cũ cho máy chưa cập nhật
           echo '{"versionName":"v${{ steps.ver.outputs.v }}","versionCode":${{ github.run_number }}}' > android.json
           cat android.json
+      - name: Xóa khóa ký khỏi máy dựng
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dp.p12"
       - name: Đăng lên Releases (không làm thành bản mới nhất của app Windows)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
           name: Bản Android (APK) mới nhất
-          body: "Tải file DongBo-DVCLaoCai.apk về điện thoại Android và cài đặt. Phiên bản ${{ steps.ver.outputs.v }}."
+          body: "Tải file DongBo-DVCLaoCai.apk về điện thoại Android và cài đặt. Từ 1.1.238 app đổi khóa ký: máy đang cài bản cũ phải gỡ app cũ một lần rồi mới cài. Phiên bản ${{ steps.ver.outputs.v }}."
           prerelease: true
           make_latest: false
           files: |

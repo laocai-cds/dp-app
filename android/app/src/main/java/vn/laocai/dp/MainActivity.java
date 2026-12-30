@@ -1335,7 +1335,7 @@ public class MainActivity extends Activity {
     void installApk() {
         try {
             Intent intent = new Intent("android.intent.action.VIEW");
-            intent.setDataAndType(Uri.parse("content://vn.laocai.dp.apk/DP-DangPhi.apk"), "application/vnd.android.package-archive");
+            intent.setDataAndType(Uri.parse("content://" + getPackageName() + ".apk/DP-DangPhi.apk"), "application/vnd.android.package-archive");
             intent.addFlags(268435457);
             startActivity(intent);
         } catch (Exception unused) {
