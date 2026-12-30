@@ -4,7 +4,7 @@
    - Tối đa DAY lệnh mỗi ngày trên một máy (đếm trong localStorage).
    - Máy chủ báo quá tải (429, 503) hoặc lỗi 5xx liên tiếp ERRS lần: nghỉ hẳn PAUSE phút. */
 var __dpGate = function (native) {
-  var SLOTS = 3, GAP = 250, DAY = 3000, ERRS = 5, PAUSE = 30, HOST = /^https:\/\/gateway-gqtthc\.dcs\.vn\//;
+  var SLOTS = 12, GAP = 40, DAY = 3000, ERRS = 5, PAUSE = 30, HOST = /^https:\/\/gateway-gqtthc\.dcs\.vn\//;
   var get = function (k) { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch (e) { return {}; } };
   var set = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   var today = function () { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };

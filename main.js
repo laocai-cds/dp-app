@@ -588,6 +588,7 @@ async function runAutoPar(id,label,month){
   const t=label+' ('+(x?x.label:id)+') '+res;log(t);
   try{const dd=new Date(),q=n=>String(n).padStart(2,'0');tipSet(label+' xong '+q(dd.getHours())+':'+q(dd.getMinutes())+' · '+res)}catch(_){}
   try{trackAutoFails([res.startsWith('✅')?'✅ '+(x?x.label:id):res+' '+(x?x.label:id)])}catch(_){}
+  return res;
 }
 function applySched(){const s=readSched();
   const want=readKeep()||s.enabled||s.everyOn||s.every03On||s.everyPbOn||s.everyHsOn||s.everyNoOn;
@@ -604,6 +605,15 @@ process.on('unhandledRejection',e=>{log('Promise bị từ chối (đã bỏ qua
    API sổ S02 trả rất nhanh (~1s/xã). Lấy 'dấu vân tay' (số chi bộ, tổng đảng viên, tiền thu trong kỳ + lũy kế);
    xã nào không đổi và lần lấy đầy đủ cách chưa quá FULL_EVERY_MIN phút thì bỏ qua lượt này. */
 const FULL_EVERY_MIN=60;
+/* Vân tay phân bổ của một tháng: đọc mức tỉnh (các đơn vị cấp 1) MỘT lệnh gọi, tổng vài cột tiền. Tháng cũ không đổi thì bỏ qua cả lượt crawl. */
+const pbFpFile=()=>path.join(app.getPath('userData'),'phanbo-fp.json');
+const readPbFp=()=>{try{return JSON.parse(fs.readFileSync(pbFpFile(),'utf8'))}catch(e){return{}}};
+const writePbFp=o=>{try{fs.writeFileSync(pbFpFile(),JSON.stringify(o))}catch(e){}};
+async function pbFingerprint(month){const fm=/^(\d{4})-(\d{1,2})$/.exec(month||'');if(!fm)return'';
+  const y=+fm[1],mo=+fm[2],p2=n=>String(n).padStart(2,'0'),last=new Date(y,mo,0).getDate();
+  const FROM=y+'-'+p2(mo)+'-01 00:00:00',TO=y+'-'+p2(mo)+'-'+p2(last)+' 23:59:59';
+  const js="(async()=>{const tk=localStorage.getItem('token');if(!tk)return'';const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);try{const r=await fetch('https://gateway-gqtthc.dcs.vn/report/theo-doi-thu-nop/search',{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({page:1,size:500,donViId:2122408,trangThaiDonVi:null,tyLeHoanThanh:null,parentId:2122408,kyDangPhiFrom:'"+FROM+"',kyDangPhiTo:'"+TO+"'})});clearTimeout(to);if(!r.ok)return'';const j=await r.json();const d=(j&&j.data)||[];let s=d.length+'';d.forEach(x=>{s+='|'+Math.round(Number(x.soTienThuNop)||0)+','+Math.round(Number(x.soTienDaPhanBo)||0)+','+Math.round(Number(x.soTienChuaPhanBo)||0)});return s}catch(e){return''}finally{clearTimeout(to)}})()";
+  try{return await view.webContents.executeJavaScript(js)||''}catch(e){return''}}
 const fpFile=()=>path.join(app.getPath('userData'),'fingerprint.json');
 const readFp=()=>{try{return JSON.parse(fs.readFileSync(fpFile(),'utf8'))}catch(e){return{}}};
 const writeFp=o=>{try{fs.writeFileSync(fpFile(),JSON.stringify(o))}catch(e){}};
@@ -813,7 +823,12 @@ function tickSched(){
     s.lastEveryPb=Date.now();writeSched(s);busyPb=true;
     /* 1.1.222: chạy lần lượt từng tháng đã tích (không song song); bấm Dừng thì bỏ các tháng còn lại */
     const pbMs=monList(s.everyPbMonths,s.everyPbMonth),sq0=stopSeq;
-    (async()=>{for(let i=0;i<pbMs.length;i++){if(stopSeq!==sq0)break;await runAutoPar('phanbo','🔁 Tự động phân bổ'+mTag(pbMs,i),pbMs[i])}})().catch(()=>{}).finally(()=>{busyPb=false})}
+    (async()=>{for(let i=0;i<pbMs.length;i++){if(stopSeq!==sq0)break;const mo=pbMs[i];
+      const fp=await pbFingerprint(mo),st=readPbFp()[mo];
+      if(fp&&st&&st.fp===fp&&Date.now()-(st.full||0)<24*3600e3){log('🔁 Tự động phân bổ'+mTag(pbMs,i)+': tháng không đổi so với lần trước → bỏ qua');continue}
+      const res=await runAutoPar('phanbo','🔁 Tự động phân bổ'+mTag(pbMs,i),mo);
+      if(fp&&typeof res==='string'&&res.startsWith('✅')){const o=readPbFp();o[mo]={fp:fp,full:Date.now()};writePbFp(o)}
+    }})().catch(()=>{}).finally(()=>{busyPb=false})}
   /* tự động Hồ sơ chờ xử lý: cứ mỗi N phút (không phụ thuộc tháng) */
   if(s.everyHsOn&&!busyHs&&Date.now()-(s.lastEveryHs||0)>=s.everyHsMins*60000){
     s.lastEveryHs=Date.now();writeSched(s);busyHs=true;
