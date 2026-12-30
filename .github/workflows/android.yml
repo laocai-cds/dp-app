@@ -1,8 +1,7 @@
 name: Build Android APK
 on:
-  push:
-    branches: [main]
-    paths: ['android/**', 'config.json', 'bm/**', '.github/workflows/android.yml']
+  # TẠM GIỮ (1.1.237): chờ thử chứng chỉ gqtthc trên điện thoại. Thử xong thì trả lại dòng push:
+  # push: branches [main], paths ['android/**', 'config.json', 'bm/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
