@@ -370,7 +370,7 @@ async function runPool(ids,month,conc,onProg,auto){
   try{win.webContents.send('parunit',{reset:true,list:ids.map(i=>({id:i,label:(cfg.xa.find(v=>v.id===i)||{}).label||i}))})}catch(_){}
   const light=ids.slice(),heavy=[],out={},total=ids.length;let next=0,done=0;
   const note=l=>{try{onProg&&onProg(done,total,l)}catch(_){}};
-  const n=Math.min(3,light.length); /* 1.1.237: tối đa 3 xã cùng lúc để giảm tải gqtthc; xong xã nào thì chạy xã kế tiếp */
+  const n=light.length; /* chạy tất cả xã đã tích cùng lúc (như APK); gate giới hạn tối đa 12 lệnh gọi gqtthc đồng thời nên vẫn không quá tải */
   if(light.length>=2){
     note('đang mở '+n+' luồng chạy…');
     batchStop=false;let opened=0;const ws=[];
