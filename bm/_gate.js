@@ -1,10 +1,10 @@
 /* Cửa chung cho MỌI lệnh gọi tới gateway gqtthc (1.1.237). Chèn vào trước từng bộ lấy số: biến fetch bên dưới che fetch của trang trong phạm vi bộ lấy số,
    không đụng tới lệnh gọi của chính trang gqtthc. Mục đích: giảm tải cho máy chủ.
    - Tối đa SLOTS lệnh cùng lúc, tính chung mọi cửa sổ của ứng dụng (Web Locks); nghỉ GAP giữa hai lệnh trên một luồng.
-   - Tối đa DAY lệnh mỗi ngày trên một máy (đếm trong localStorage).
+   - Không giới hạn số lệnh mỗi ngày (bỏ từ 1.1.244); vẫn đếm trong localStorage để tra cứu.
    - Máy chủ báo quá tải (429, 503) hoặc lỗi 5xx liên tiếp ERRS lần: nghỉ hẳn PAUSE phút. */
 var __dpGate = function (native) {
-  var SLOTS = 12, GAP = 40, DAY = 3000, ERRS = 5, PAUSE = 30, HOST = /^https:\/\/gateway-gqtthc\.dcs\.vn\//;
+  var SLOTS = 12, GAP = 40, ERRS = 5, PAUSE = 30, HOST = /^https:\/\/gateway-gqtthc\.dcs\.vn\//;
   var get = function (k) { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch (e) { return {}; } };
   var set = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   var today = function () { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
@@ -12,8 +12,6 @@ var __dpGate = function (native) {
   var check = function () {
     var b = get('dpgq.nghi');
     if (b.den > Date.now()) throw new Error('Tạm nghỉ gọi gqtthc đến ' + new Date(b.den).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' vì máy chủ báo ' + b.ly);
-    var c = get('dpgq.dem');
-    if (c.ngay === today() && c.n >= DAY) throw new Error('Đã đủ giới hạn ' + DAY + ' lệnh gọi gqtthc trong ngày của máy này, mai chạy tiếp');
   };
   var count = function () { var c = get('dpgq.dem'), t = today(); set('dpgq.dem', { ngay: t, n: (c.ngay === t ? c.n : 0) + 1 }); };
   var after = function (st) {

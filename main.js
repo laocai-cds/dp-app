@@ -124,7 +124,7 @@ const encOk=()=>{try{return safeStorage.isEncryptionAvailable()}catch(e){return 
 const readCodes=()=>{try{const j=JSON.parse(fs.readFileSync(codesFile(),'utf8'));if(j&&typeof j.enc==='string'&&Object.keys(j).length===1){if(!encOk())return{};return JSON.parse(safeStorage.decryptString(Buffer.from(j.enc,'base64')))}return j}catch(e){return{}}};
 const writeCodes=o=>{const t=JSON.stringify(o);fs.writeFileSync(codesFile(),encOk()?JSON.stringify({enc:safeStorage.encryptString(t).toString('base64')}):t)};
 try{app.whenReady().then(()=>{const c=readCodes();if(Object.keys(c).length)writeCodes(c)})}catch(_){}
-/* 1.1.237: mọi lệnh gọi gateway gqtthc của ứng dụng đi qua cửa chung bm/_gate.js (3 luồng, giới hạn mỗi ngày, tự nghỉ khi máy chủ báo lỗi) */
+/* 1.1.237: mọi lệnh gọi gateway gqtthc của ứng dụng đi qua cửa chung bm/_gate.js (tối đa 12 lệnh cùng lúc, tự nghỉ khi máy chủ báo lỗi) */
 const GATE=fs.readFileSync(path.join(__dirname,'bm','_gate.js'),'utf8')+'\nvar fetch=__dpGate(window.fetch.bind(window));\n';
 const gated=js=>'(()=>{'+GATE+'return '+js+'})()';
 const PRE=`(()=>{
